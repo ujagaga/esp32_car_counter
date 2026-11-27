@@ -1,0 +1,28 @@
+#pragma once
+#define FIRMWARE_VERSION 1
+#define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
+#define OTA_GITHUB_BRANCH "main"
+#define OTA_FIRMWARE_DIRECTORY "car_counter"
+// Setup AP remains available even when joining another network fails.
+#define WIFI_AP_SSID "CarCounter"
+#define WIFI_AP_PASSWORD ""
+// Empty: set the station network on the setup page. The repo and binaries are public.
+#define WIFI_DEFAULT_SSID ""
+#define WIFI_DEFAULT_PASSWORD ""
+// ESP32-S3-WROOM CAM board (Freenove / ESP32-S3-EYE layout), OV5640.
+#define CAM_PIN_PWDN  -1
+#define CAM_PIN_RESET -1
+#define CAM_PIN_XCLK  15
+#define CAM_PIN_SDA   4
+#define CAM_PIN_SCL   5
+#define CAM_PIN_D0    11
+#define CAM_PIN_D1    9
+#define CAM_PIN_D2    8
+#define CAM_PIN_D3    10
+#define CAM_PIN_D4    12
+#define CAM_PIN_D5    18
+#define CAM_PIN_D6    17
+#define CAM_PIN_D7    16
+#define CAM_PIN_VSYNC 6
+#define CAM_PIN_HREF  7
+#define CAM_PIN_PCLK  13

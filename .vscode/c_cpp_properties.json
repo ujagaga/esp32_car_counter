@@ -1,0 +1,13 @@
+{
+    "configurations": [
+        {
+            "name": "Arduino ESP32-S3",
+            "compileCommands": [
+                "${workspaceFolder}/car_counter/.cache/compile_commands.json"
+            ],
+            "cStandard": "gnu17",
+            "cppStandard": "gnu++17"
+        }
+    ],
+    "version": 4
+}

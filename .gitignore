@@ -1,0 +1,4 @@
+/car_counter/.cache/
+/car_counter/build/*
+# Release binary for GitHub OTA (see car_counter/http_client.cpp)
+!/car_counter/build/car_counter.ino.bin

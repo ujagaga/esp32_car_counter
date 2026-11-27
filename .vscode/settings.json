@@ -1,0 +1,18 @@
+{
+    "quickCommandButtons.buttons": [
+        {
+            "color": "#8BC34A",
+            "command": "./tools/build.sh",
+            "insertOnly": false,
+            "name": "$(check-all) Build",
+            "useVsCodeApi": false
+        },
+        {
+            "color": "#2196F3",
+            "command": "./tools/build.sh upload",
+            "insertOnly": false,
+            "name": "🔌 Upload",
+            "useVsCodeApi": false
+        }
+    ]
+}
