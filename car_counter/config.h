@@ -1,11 +1,13 @@
 #pragma once
-#define FIRMWARE_VERSION 1
+#define FIRMWARE_VERSION 2
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
 // Setup AP remains available even when joining another network fails.
 #define WIFI_AP_SSID "CarCounter"
 #define WIFI_AP_PASSWORD ""
+// mDNS / DHCP name: the UI is reachable at http://<name>.local/
+#define HOSTNAME "carcounter"
 // Empty: set the station network on the setup page. The repo and binaries are public.
 #define WIFI_DEFAULT_SSID ""
 #define WIFI_DEFAULT_PASSWORD ""

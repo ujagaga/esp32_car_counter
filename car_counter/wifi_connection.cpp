@@ -2,6 +2,7 @@
 #include "config.h"
 #include "logger.h"
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <freertos/semphr.h>
@@ -48,6 +49,7 @@ void WIFIC_init() {
     prefs.end();
   }
   WiFi.persistent(false);
+  WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
@@ -56,6 +58,10 @@ void WIFIC_init() {
   if (!WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASSWORD, chooseAPChannel())) LOG_append("ERR Wi-Fi AP startup failed");
   else LOG_append("Wi-Fi: setup AP ready at http://192.168.4.1/");
   applyStation();
+  if (MDNS.begin(HOSTNAME)) {
+    MDNS.addService("http", "tcp", 80);
+    LOG_append("mDNS: http://" HOSTNAME ".local/");
+  } else LOG_append("ERR mDNS startup failed");
 }
 bool WIFIC_configure(const String &mode, const String &ssid, const String &password) {
   if (!mutex || (mode != "ap" && mode != "station") || ssid.length() > 32 ||
