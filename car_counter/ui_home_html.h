@@ -144,19 +144,18 @@ $('toggle-stream').onclick=()=>{
 };
 $('preview').onerror=()=>{stopPreview();message('Preview stopped. Retry after the camera or firmware update is ready.');};
 $('save-camera').onclick=async()=>{try{message(await request('/api/camera/save',{method:'POST'}));}catch(e){message(e.message);}};
-const firmware={phase:'idle',found:0,version:null,started:null,offline:false,installing:false,posting:false,nextCheck:0,probing:false,reloading:false};
+const firmware={phase:'idle',found:0,version:null,started:null,offline:false,installing:false,posting:false,reloading:false};
 function renderFirmwareStatus(){
   const labels={idle:'',waiting:'Waiting for network time…',checking:'Checking firmware…',installing:'Installing firmware; the device will restart…',up_to_date:'Firmware is up to date.',invalid:'The discovered version is marked invalid; update skipped.',retry:'Update attempt failed; automatic retry in about a minute. See device log.',failed:'Firmware update failed. See device log.',time_unavailable:'Network time unavailable; firmware check stopped.'};
   const elapsed=firmware.started===null?'':' · '+Math.floor((Date.now()-firmware.started)/1000)+'s elapsed';
   const found=firmware.found?'Found V'+firmware.found+' · ':'';
   if(firmware.offline){
-    const retry=firmware.probing?'Checking connection…':'Retrying in '+Math.max(0,Math.ceil((firmware.nextCheck-Date.now())/1000))+'s…';
-    $('firmware-status').textContent=found+'Device offline; waiting for it to return'+elapsed+'. '+retry;
+    const dots='.'.repeat(1+Math.floor((Date.now()-firmware.started)/1000)%20);
+    $('firmware-status').textContent=found+'Device offline; waiting for it to return'+elapsed+' '+dots;
   }else $('firmware-status').textContent=found+(labels[firmware.phase]||'Checking firmware…')+(['waiting','checking','installing','retry'].includes(firmware.phase)?elapsed:'');
 }
 async function checkFirmwareStatus(){
   if(firmware.reloading)return;
-  firmware.probing=true;
   try{
     // Independent of logs/camera requests, with a short timeout during reboot.
     const response=await fetch('/api/info',{cache:'no-store',signal:AbortSignal.timeout(2000)});
@@ -184,9 +183,7 @@ async function checkFirmwareStatus(){
     if(firmware.started===null)firmware.started=Date.now();
     $('check-ota').disabled=true;
   }finally{
-    firmware.probing=false;
-    firmware.nextCheck=Date.now()+(firmware.offline?2000:1000);
-    if(!firmware.reloading){renderFirmwareStatus();setTimeout(checkFirmwareStatus,firmware.offline?2000:1000);}
+    if(!firmware.reloading){renderFirmwareStatus();setTimeout(checkFirmwareStatus,firmware.offline?5000:1000);}
   }
 }
 setInterval(()=>{if(!firmware.reloading)renderFirmwareStatus();},1000);
