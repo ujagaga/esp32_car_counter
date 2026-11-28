@@ -1,5 +1,6 @@
 #include "camera.h"
 #include "counter.h"
+#include "detect.h"
 #include "http_client.h"
 #include "http_server.h"
 #include "logger.h"
@@ -11,6 +12,7 @@ void setup() {
   LOG_append("Car counter starting");
   COUNTER_init();
   CAM_Init();
+  DETECT_init();
   HTTPC_init();
   WIFIC_init();
   HTTPSRV_init();

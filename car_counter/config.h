@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 3
+#define FIRMWARE_VERSION 4
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -38,3 +38,9 @@
 #define LED_COLOR_RED    0xFF0000   // full
 // Free spaces used until a different number is saved on the web page.
 #define DEFAULT_SPACES 9
+// Motion detection (simple test settings: anything crossing the picture counts).
+#define DETECT_PIXEL_DIFF  30     // gray-level change (0-255) that marks a pixel as changed
+#define DETECT_MIN_AREA    3      // % of pixels that must change to count as motion
+#define DETECT_EDGE        35     // % of width: motion must start and end this close to opposite sides
+#define DETECT_END_FRAMES  3      // frames without motion that end a crossing
+#define DETECT_TIMEOUT_MS  10000  // longer motion is treated as a scene change
