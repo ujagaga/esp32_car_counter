@@ -7,7 +7,7 @@
 #include "logger.h"
 
 static SemaphoreHandle_t mutex = nullptr;
-static Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
+static Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_BRG + NEO_KHZ800);
 static int capacity = DEFAULT_SPACES, freeSpaces = DEFAULT_SPACES;
 
 // Called with the mutex held.
