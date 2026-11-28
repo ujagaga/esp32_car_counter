@@ -28,7 +28,7 @@
 #define CAM_PIN_VSYNC 6
 #define CAM_PIN_HREF  7
 #define CAM_PIN_PCLK  13
-// WS2812B status strip: whole strip green (>2 free), orange (1-2), red (0).
+// WS2811 status strip: whole strip green (>2 free), orange (1-2), red (0).
 #define LED_PIN        14
 #define LED_COUNT      10
 #define LED_BRIGHTNESS 64   // 0-255, scales all colors; each LED draws up to ~60 mA at 255 white
