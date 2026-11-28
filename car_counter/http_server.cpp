@@ -6,6 +6,7 @@
 #include <limits.h>
 #include "camera.h"
 #include "config.h"
+#include "counter.h"
 #include "http_client.h"
 #include "logger.h"
 #include "wifi_connection.h"
@@ -26,9 +27,13 @@ static esp_err_t unavailable(httpd_req_t *req) {
   httpd_resp_set_status(req, "503 Service Unavailable");
   return text(req, "Camera unavailable; see logs");
 }
-static esp_err_t indexHandler(httpd_req_t *req) {
+static esp_err_t homeHandler(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
-  return httpd_resp_send(req, index_html, HTTPD_RESP_USE_STRLEN);
+  return httpd_resp_send(req, home_html, HTTPD_RESP_USE_STRLEN);
+}
+static esp_err_t settingsHandler(httpd_req_t *req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  return httpd_resp_send(req, settings_html, HTTPD_RESP_USE_STRLEN);
 }
 static esp_err_t captureHandler(httpd_req_t *req) {
   camera_fb_t *frame = CAM_Capture();
@@ -109,6 +114,33 @@ static esp_err_t wifiHandler(httpd_req_t *req) {
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Wi-Fi settings or save failed");
   return text(req, "OK saved; reconnect using the new station address or setup AP");
 }
+static String countJson() {
+  JsonDocument doc;
+  doc["free"] = COUNTER_free();
+  doc["capacity"] = COUNTER_capacity();
+  String value; serializeJson(doc, value); return value;
+}
+static esp_err_t countHandler(httpd_req_t *req) {
+  if (req->method == HTTP_GET) return json(req, countJson());
+  if (!req->content_len || req->content_len > 64)
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected JSON body up to 64 bytes");
+  char body[65]; size_t received = 0;
+  while (received < req->content_len) {
+    int n = httpd_req_recv(req, body + received, req->content_len - received);
+    if (n <= 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Incomplete request body");
+    received += n;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, body, received))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected JSON");
+  if (doc["capacity"].is<int>()) {
+    if (!COUNTER_setCapacity(doc["capacity"].as<int>()))
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Spaces must be 1-99");
+  } else if (doc["delta"].is<int>() && abs(doc["delta"].as<int>()) == 1) {
+    COUNTER_adjust(doc["delta"].as<int>());
+  } else return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected capacity or delta of 1 or -1");
+  return json(req, countJson());
+}
 static esp_err_t otaHandler(httpd_req_t *req) {
   if (!HTTPC_requestCheck()) {
     httpd_resp_set_status(req, "409 Conflict"); return text(req, "OTA requires station Wi-Fi; check may already be queued or busy");
@@ -130,11 +162,12 @@ void HTTPSRV_init() {
   if (commands || stream) return;
   stopping.store(false);
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.max_uri_handlers = 10; config.stack_size = 8192;
+  config.max_uri_handlers = 13; config.stack_size = 8192;
   config.recv_wait_timeout = 3; config.send_wait_timeout = 3;
   config.lru_purge_enable = true;
   if (httpd_start(&commands, &config) == ESP_OK) {
-    route(commands, "/", HTTP_GET, indexHandler);
+    route(commands, "/", HTTP_GET, homeHandler);
+    route(commands, "/settings", HTTP_GET, settingsHandler);
     route(commands, "/status", HTTP_GET, statusHandler);
     route(commands, "/config", HTTP_GET, configHandler);
     route(commands, "/capture", HTTP_GET, captureHandler);
@@ -144,6 +177,8 @@ void HTTPSRV_init() {
     route(commands, "/api/wifi", HTTP_GET, wifiHandler);
     route(commands, "/api/wifi", HTTP_POST, wifiHandler);
     route(commands, "/api/ota", HTTP_POST, otaHandler);
+    route(commands, "/api/count", HTTP_GET, countHandler);
+    route(commands, "/api/count", HTTP_POST, countHandler);
   } else LOG_append("ERR HTTP server startup failed");
   config.server_port = 81; config.ctrl_port += 1; config.stack_size = 4096;
   if (httpd_start(&stream, &config) == ESP_OK) route(stream, "/stream", HTTP_GET, streamHandler);

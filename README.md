@@ -1,11 +1,13 @@
 # ESP32 Car Counter
 
-Counts cars entering and leaving a 9-space garage with a camera and shows the
-number of free spaces on a DIY WS2812B 7-segment digit.
+Counts cars entering and leaving a garage with a camera, shows the number of
+free spaces on a web page, and colors a 10-LED WS2812B strip: green when more
+than 2 spaces are free, orange at 2 or 1, red when full.
 
-**Status:** camera preview, Wi-Fi setup, GitHub OTA and mDNS work. Car
-detection and the LED digit are not implemented yet; they will be tuned with
-images from the mounted camera.
+**Status:** camera preview, Wi-Fi setup, GitHub OTA, mDNS, free-space count
+(set and corrected on the web page, saved across restarts) and the LED strip
+work. Car detection is not implemented yet; it will be tuned with images from
+the mounted camera.
 
 ## Hardware
 
@@ -13,8 +15,9 @@ images from the mounted camera.
   PSRAM, CH343 USB-UART plus native USB, 24-pin DVP camera socket).
 - **Camera:** OV5640 in the board's socket. Pin map in `car_counter/config.h`
   (Freenove / ESP32-S3-EYE layout).
-- **Display (planned):** WS2812B strips forming one 7-segment digit, one data
-  GPIO. Use a 74AHCT125 level shifter (or a first LED near the ESP) and a
+- **LED strip:** 10 × WS2812B on GPIO 14. `LED_PIN`, `LED_COUNT`,
+  `LED_BRIGHTNESS` and the three `LED_COLOR_*` values are in
+  `car_counter/config.h`. Use a 74AHCT125 level shifter (or a first LED near the ESP) and a
   ~330 Ω series resistor on the data line; share ground through the cable.
 - **Mounting (planned):** camera looks horizontally at the lane from about
   60 cm, at car roof height; cars cross the picture left to right when
@@ -24,7 +27,7 @@ images from the mounted camera.
 
 - [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/)
 - ESP32 Arduino core (tested with 3.3.10): `arduino-cli core install esp32:esp32`
-- Library: `arduino-cli lib install ArduinoJson`
+- Libraries: `arduino-cli lib install ArduinoJson "Adafruit NeoPixel"`
 
 ```sh
 tools/build.sh                              # compile
@@ -54,8 +57,17 @@ The setup hotspot stays on even when the device is connected to your network.
 The serial log (115200 baud on the CH343 port) mirrors the log shown on the
 page.
 
-## Web page
+## Web pages
 
+**Home** (`/`) shows only the number of free spaces, colored like the LED
+strip, and a **Settings** button.
+
+**Settings** (`/settings`):
+
+- Free spaces with − / + buttons to correct the count, and **Number of
+  spaces** with **Set and reset count** (sets the total and resets the free
+  count to it). The default total is `DEFAULT_SPACES` in `config.h`; the
+  values are saved and survive restarts and updates.
 - Live preview (MJPEG on port 81) and `/capture` for a single JPEG snapshot.
 - Camera settings. Changes apply immediately; **Save camera settings** keeps
   them after restart.
@@ -97,19 +109,22 @@ Notes:
 ## Configuration
 
 `car_counter/config.h` holds the firmware version, OTA repository settings,
-hotspot name, mDNS hostname and camera pins. The default station Wi-Fi is
+hotspot name, mDNS hostname, camera pins, LED strip settings and the default
+number of spaces. The default station Wi-Fi is
 empty on purpose; set it on the web page. Saved Wi-Fi and camera settings live
-in NVS and survive OTA updates (erasing flash removes them).
+in NVS and survive OTA updates, as do the number of spaces and the
+free count (erasing flash removes them).
 
 ## Files
 
 | Path | Purpose |
 | --- | --- |
 | `car_counter/car_counter.ino` | Setup and main loop |
+| `car_counter/counter.*` | Free-space count, saved in NVS, and LED strip color |
 | `car_counter/camera.*` | Camera init, capture and saved settings |
 | `car_counter/wifi_connection.*` | Setup hotspot, station network, mDNS |
 | `car_counter/http_client.*` | GitHub OTA |
-| `car_counter/http_server.*` | Web page and API (port 80), stream (port 81) |
-| `car_counter/ui_home_html.h` | Web page |
+| `car_counter/http_server.*` | Web pages and API (port 80), stream (port 81) |
+| `car_counter/ui_home_html.h` | Home and settings pages |
 | `car_counter/logger.*` | Log buffer shown on the page and on serial |
 | `tools/build.sh` | Compile and flash |

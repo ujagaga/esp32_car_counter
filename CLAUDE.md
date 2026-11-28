@@ -5,10 +5,13 @@ plan for the unfinished parts.
 
 ## Status (2026-11-28)
 
-Firmware v2 runs on the device: camera preview, Wi-Fi setup hotspot, GitHub
-OTA and mDNS (`carcounter.local`) are verified on hardware. OTA was tested end
-to end (v1 → v2 from GitHub). Car detection and the WS2812 digit are not
-started; they wait for snapshots/clips from the mounted camera.
+Firmware v3 (built and USB-flashed, tested via the API): camera preview,
+Wi-Fi setup hotspot, GitHub OTA and mDNS (`carcounter.local`) are verified on
+hardware; OTA was tested end to end (v1 → v2 from GitHub). Free-space count
+with − / + and configurable total (NVS-persisted, verified across reboot), and
+a 10-LED strip colored by count (not yet tested with real LEDs). Home page `/`
+shows only the count; everything else is on `/settings`. Car detection is not
+started; it waits for snapshots/clips from the mounted camera.
 
 ## Decisions
 
@@ -29,10 +32,12 @@ started; they wait for snapshots/clips from the mounted camera.
 - Camera looks horizontally at the lane from about 60 cm, at car roof height.
   A passing car fills the whole frame.
 - Entering cars move left → right in the picture (free spaces −1); leaving
-  cars move right → left (+1). Count starts at 9, clamped to 0..9.
-- Display: DIY WS2812B 7-segment digit on a side wall, at least 1 m away, at
-  90° to the camera, likely above it. One data GPIO over a cable carrying
-  5 V, GND and data.
+  cars move right → left (+1). Count is clamped to 0..total spaces (total set
+  on the settings page, default `DEFAULT_SPACES` = 9).
+- Display: one strip of 10 WS2812B LEDs on a side wall, at least 1 m away,
+  likely above the camera. Whole strip one color: green when free > 2, orange
+  at 2 or 1, red at 0 (the 7-segment digit was dropped). Data on GPIO 14 by
+  default (`LED_PIN`); colors and brightness in `config.h`. Over a cable carrying 5 V, GND and data.
 - Some fixed lighting; headlights add light but are not aimed at the camera.
 
 ## Detection plan (agreed, not implemented)
@@ -44,16 +49,16 @@ started; they wait for snapshots/clips from the mounted camera.
   about 4–5 m, a person under 1 m.
 - Count only full traversals (enter at one edge, leave at the other);
   direction comes from the leading edge.
-- Thresholds and detection zone adjustable on the web page, with a debug
-  outline drawn on the preview.
-- − / + buttons on the web page to correct the count.
+- Thresholds and detection zone adjustable on the settings page, with a
+  debug outline drawn on the preview.
+- Detection calls `COUNTER_adjust(-1)` on entry and `COUNTER_adjust(+1)` on
+  exit (`counter.h`); − / + buttons already exist.
 - Use a short exposure to limit motion blur.
 - Only if the simple filters fail: small on-device model (esp-dl).
 
 ## Open questions for the user
 
-- LED data GPIO (any free GPIO; the user decides when building the digit).
-- LEDs per segment and segment chain order.
+- Final LED data GPIO if not 14 (free on this board: 1, 2, 14, 21, 38–42, 47).
 - Snapshots or clips of cars and people passing, in daylight and at night,
   from the mounted camera.
 

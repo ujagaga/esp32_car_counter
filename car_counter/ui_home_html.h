@@ -1,8 +1,25 @@
 #pragma once
 #include <pgmspace.h>
-const char index_html[] PROGMEM = R"HTML(<!doctype html>
+const char home_html[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Car Counter</title><style>
+body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#free{font-size:min(50vw,50vh);font-weight:bold;line-height:1}.green{color:#3fb950}.orange{color:#f0883e}.red{color:#f85149}
+a{font:inherit;padding:10px 20px;border-radius:5px;background:#263241;color:#fff;border:1px solid #586574;text-decoration:none;margin-top:24px}
+</style></head><body>
+<p>Free parking spaces</p><div id="free" role="status">–</div><a href="/settings">Settings</a>
+<script>
+async function poll(){
+  try{const r=await fetch('/api/count',{cache:'no-store',signal:AbortSignal.timeout(3000)});const s=await r.json();
+    const el=document.getElementById('free');el.textContent=s.free;el.className=s.free>2?'green':s.free>0?'orange':'red';
+  }catch(e){}
+  setTimeout(poll,2000);
+}
+poll();
+</script></body></html>)HTML";
+const char settings_html[] PROGMEM = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car Counter settings</title><style>
 body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;max-width:1100px;margin:auto;padding:20px}
 a{color:#67d5ec}button,input,select{font:inherit;padding:8px;border-radius:5px;margin:4px;background:#263241;color:#fff;border:1px solid #586574}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}section,details{background:#202832;padding:16px;border-radius:8px;margin:16px 0}
@@ -20,7 +37,8 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}section,details{bac
 #camera-settings input[type=checkbox]{width:20px;height:20px;justify-self:start}
 #camera-settings label.inactive{opacity:.45}
 @media(max-width:900px){.camera-row{grid-template-columns:1fr;gap:12px}}
-pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#message{min-height:1.5em;color:#67d5ec}summary{cursor:pointer;font-size:1.2em}
+pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{font-size:5em;font-weight:bold;margin:0 16px;min-width:1.5em;display:inline-block;text-align:center}#free.green{color:#3fb950}#free.orange{color:#f0883e}#free.red{color:#f85149}
+#message{min-height:1.5em;color:#67d5ec}summary{cursor:pointer;font-size:1.2em}
 #wifi-form{display:grid;gap:12px;max-width:620px}
 #wifi-form label{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:16px;min-width:0}
 #wifi-form input,#wifi-form select{box-sizing:border-box;width:100%;min-width:0;margin:0}
@@ -28,9 +46,12 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#message{
 #wifi-form button{justify-self:start;margin:0 0 0 116px}
 @media(max-width:480px){#wifi-form label{grid-template-columns:1fr;gap:6px}#wifi-form p,#wifi-form button{margin-left:0}}
 </style></head><body>
-<h1>Car Counter <small id="info"></small></h1>
-<p><a href="/capture" target="_blank">Snapshot</a></p>
+<h1>Car Counter settings <small id="info"></small></h1>
+<p><a href="/">Home</a> · <a href="/capture" target="_blank">Snapshot</a></p>
 <p id="message" role="status"></p>
+<section><h2>Free parking spaces</h2>
+<div><button id="count-down" type="button" aria-label="One less free space">−</button><span id="free" role="status">–</span><button id="count-up" type="button" aria-label="One more free space">+</button></div>
+<p><label>Number of spaces <input id="capacity" type="number" min="1" max="99" step="1"></label><button id="set-capacity" type="button">Set and reset count</button></p></section>
 <section><button id="toggle-stream">Start preview</button><button id="check-ota">Check firmware</button>
 <p id="firmware-status" role="status" aria-live="polite"></p>
 <img id="preview" alt="Camera preview" hidden></section>
@@ -185,14 +206,24 @@ async function loadWifi(){try{const state=JSON.parse(await request('/api/wifi'))
   $('wifi-mode').value=state.mode;$('wifi-ssid').value=state.ssid;
   showWifi(state);
 }catch(e){message(e.message);}}
+function showCount(state){const el=$('free');el.textContent=state.free;
+  el.className=state.free>2?'green':state.free>0?'orange':'red';
+  if(document.activeElement!==$('capacity'))$('capacity').value=state.capacity;}
+async function loadCount(){try{showCount(JSON.parse(await request('/api/count')));}catch(e){message(e.message);}}
+async function postCount(body){try{showCount(JSON.parse(await request('/api/count',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})));}catch(e){message(e.message);}}
+$('count-down').onclick=()=>postCount({delta:-1});
+$('count-up').onclick=()=>postCount({delta:1});
+$('set-capacity').onclick=()=>{const v=Number($('capacity').value);
+  if(!Number.isInteger(v)||v<1||v>99){message('Spaces must be 1-99');return;}postCount({capacity:v});};
 let offline=false;
 async function poll(){
   if(firmware.offline||firmware.phase==='installing'){setTimeout(poll,2000);return;}
   try{const text=await request('/api/logs');if($('logs').textContent!==text){$('logs').textContent=text;$('logs').scrollTop=$('logs').scrollHeight;}
     showWifi(JSON.parse(await request('/api/wifi')));
+    showCount(JSON.parse(await request('/api/count')));
     if(offline){loadCamera();loadWifi();}offline=false;
   }catch(e){offline=true;}
   setTimeout(poll,2000);
 }
-checkFirmwareStatus();loadCamera();loadWifi();poll();
+checkFirmwareStatus();loadCamera();loadWifi();loadCount();poll();
 </script></body></html>)HTML";
