@@ -9,7 +9,7 @@ Working on hardware, updated only over OTA (USB no longer connected):
 
 - Camera preview, Wi-Fi setup hotspot, GitHub OTA, mDNS (`carcounter.local`).
 - Free-space count with − / + and configurable total, saved in NVS.
-- 10-LED WS2812B strip on GPIO 14, colored by count. Colors confirmed correct
+- 10-LED WS2811 strip on GPIO 14, colored by count. Colors confirmed correct
   after switching to `NEO_BRG` byte order (v5); the user tunes colors with
   pickers on the settings page (saved in NVS, v6).
 - Home page `/` shows only the count; everything else is on `/settings`.

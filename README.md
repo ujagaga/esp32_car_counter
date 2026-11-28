@@ -1,7 +1,7 @@
 # ESP32 Car Counter
 
 Counts cars entering and leaving a garage with a camera, shows the number of
-free spaces on a web page, and colors a 10-LED WS2812B strip: green when more
+free spaces on a web page, and colors a 10-LED WS2811 strip: green when more
 than 2 spaces are free, orange at 2 or 1, red when full.
 
 **Status:** camera preview, Wi-Fi setup, GitHub OTA, mDNS, free-space count
@@ -22,6 +22,8 @@ the mounted camera.
 - **Mounting (planned):** camera looks horizontally at the lane from about
   60 cm, at car roof height; cars cross the picture left to right when
   entering. The display is on a side wall at least 1 m away.
+
+![Schematic](Schematic.png)
 
 ## Build environment
 
