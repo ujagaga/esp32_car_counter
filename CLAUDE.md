@@ -1,17 +1,23 @@
 # Notes for continuing work
 
-See README.md for setup, build and OTA. This file records decisions and the
-plan for the unfinished parts.
+See README.md for setup, build and OTA. This file records decisions, the
+current state and what to tune once the device is mounted.
 
-## Status (2026-11-28)
+## Status (2026-11-29, firmware v7)
 
-Firmware v3 (built and USB-flashed, tested via the API): camera preview,
-Wi-Fi setup hotspot, GitHub OTA and mDNS (`carcounter.local`) are verified on
-hardware; OTA was tested end to end (v1 → v2 from GitHub). Free-space count
-with − / + and configurable total (NVS-persisted, verified across reboot), and
-a 10-LED strip colored by count (not yet tested with real LEDs). Home page `/`
-shows only the count; everything else is on `/settings`. Car detection is not
-started; it waits for snapshots/clips from the mounted camera.
+Working on hardware, updated only over OTA (USB no longer connected):
+
+- Camera preview, Wi-Fi setup hotspot, GitHub OTA, mDNS (`carcounter.local`).
+- Free-space count with − / + and configurable total, saved in NVS.
+- 10-LED WS2812B strip on GPIO 14, colored by count. Colors confirmed correct
+  after switching to `NEO_BRG` byte order (v5); the user tunes colors with
+  pickers on the settings page (saved in NVS, v6).
+- Home page `/` shows only the count; everything else is on `/settings`.
+- Simple motion detection (v4, `detect.cpp`) for hand testing. It has no
+  car-versus-person filter yet. The user has not reported hand-test results.
+
+Next step: mount at the garage entrance, collect snapshots, then tune
+detection (see below).
 
 ## Decisions
 
@@ -20,51 +26,68 @@ started; it waits for snapshots/clips from the mounted camera.
   hand-wired pins) and AI-Thinker ESP32-CAM (classic ESP32, no USB, weak
   antenna, no headroom for ML).
 - **Camera:** OV5640, Freenove / ESP32-S3-EYE pin map (confirmed working).
+  GPIO 13 is the camera pixel clock: never use it for anything else (the user
+  first wired the LEDs there).
 - **Framework:** Arduino (arduino-cli), not ESP-IDF. Ported from the user's
   MiniBot ESP32_CAM sketch; S3 UART link, console, sleep and voice gateway
   were removed.
 - **Updates:** OTA from this public repo; USB is only for the first flash.
 - **No secrets in source:** repo and binaries are public. Default station
   Wi-Fi is empty; it is set on the web page.
+- **LED strip:** whole strip one color (green > 2 free, orange 2–1, red 0);
+  the 7-segment digit was dropped. `config.h` colors are defaults only; colors
+  saved on the page take priority.
 
 ## Installation geometry
 
 - Camera looks horizontally at the lane from about 60 cm, at car roof height.
   A passing car fills the whole frame.
 - Entering cars move left → right in the picture (free spaces −1); leaving
-  cars move right → left (+1). Count is clamped to 0..total spaces (total set
-  on the settings page, default `DEFAULT_SPACES` = 9).
-- Display: one strip of 10 WS2812B LEDs on a side wall, at least 1 m away,
-  likely above the camera. Whole strip one color: green when free > 2, orange
-  at 2 or 1, red at 0 (the 7-segment digit was dropped). Data on GPIO 14 by
-  default (`LED_PIN`); colors and brightness in `config.h`. Over a cable carrying 5 V, GND and data.
+  cars move right → left (+1). If reversed after mounting, toggle **Mirror**
+  in camera settings and save (no code change). Count is clamped to 0..total.
+- LED strip on a side wall, at least 1 m away, likely above the camera.
 - Some fixed lighting; headlights add light but are not aimed at the camera.
 
-## Detection plan (agreed, not implemented)
+## Current detection (v4, `car_counter/detect.cpp`)
 
-- Frame differencing on small grayscale frames.
-- People must not be counted. At 60 cm both a car and a person fill most of
-  the frame, so a size filter does not work. Instead estimate object length:
-  leading-edge speed across the frame × time the frame stays covered. A car is
-  about 4–5 m, a person under 1 m.
-- Count only full traversals (enter at one edge, leave at the other);
-  direction comes from the leading edge.
-- Thresholds and detection zone adjustable on the settings page, with a
-  debug outline drawn on the preview.
-- Detection calls `COUNTER_adjust(-1)` on entry and `COUNTER_adjust(+1)` on
-  exit (`counter.h`); − / + buttons already exist.
-- Use a short exposure to limit motion blur.
-- Only if the simple filters fail: small on-device model (esp-dl).
+- Task grabs each camera JPEG (VGA by default), copies it, releases the frame,
+  decodes at 1/8 scale with `esp_jpeg` (80×60 at VGA) to grayscale.
+- Background: blended toward the current frame (1/4 per frame) only while
+  idle; frozen during motion; reset if motion lasts over `DETECT_TIMEOUT_MS`.
+- Motion = more than `DETECT_MIN_AREA` % of pixels differ by over
+  `DETECT_PIXEL_DIFF`. Tracks the mean column (0–100 %) of changed pixels.
+- Event ends after `DETECT_END_FRAMES` quiet frames. Start in the left
+  `DETECT_EDGE` % and end in the right one → entering (−1); the reverse →
+  leaving (+1); otherwise logged as "not a crossing".
+- Every event is in the device log (`/settings` page or `/api/logs`), e.g.
+  `Detect: 12% -> 85%, car entering`.
+- Tunables in `car_counter/config.h` (compile-time, need a release):
+  `DETECT_PIXEL_DIFF` 30, `DETECT_MIN_AREA` 3, `DETECT_EDGE` 35,
+  `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000.
+- A car filling the frame should still work: its front enters on one side and
+  its tail leaves on the other. A person walking across is counted too: this
+  is the main thing to fix.
 
-## Open questions for the user
+## Tuning after mounting
 
-- Final LED data GPIO if not 14 (free on this board: 1, 2, 14, 21, 38–42, 47).
-- Snapshots or clips of cars and people passing, in daylight and at night,
-  from the mounted camera.
+1. Ask the user for `/capture` snapshots: empty lane (day and night), a car
+   part-way through, a person walking past. Also log lines from real passes.
+2. Check direction (Mirror) and that real cars produce clean
+   start/end positions in the log.
+3. Add the agreed person filter: estimate object length = leading-edge speed
+   across the frame × time the frame stays covered (car ~4–5 m, person
+   < 1 m). Needs the field of view at 60 cm (frame width in metres); measure
+   from a snapshot with a known object, or ask the lens angle.
+4. Consider moving detection tunables to the settings page (saved in NVS)
+   so tuning does not need a release each time, plus a debug outline on the
+   preview. Agreed earlier in principle, not built.
+5. Short exposure against motion blur: set via camera settings (AEC off,
+   manual exposure) and save; check headlights do not trigger false motion.
+6. Only if simple filters fail: small on-device model (esp-dl).
 
 ## Release procedure
 
 Bump `FIRMWARE_VERSION` in `car_counter/config.h`, run `tools/build.sh`, commit
-source plus `car_counter/build/car_counter.ino.bin`, push to `main`. The device
-updates itself on its next Wi-Fi connection or via **Check firmware**. Ask the
-user before pushing.
+source plus `car_counter/build/car_counter.ino.bin`. Pushing is blocked for
+Claude by the auto-mode classifier: ask the user to push
+(`! git push origin main`), then press **Check firmware** on `/settings`.
