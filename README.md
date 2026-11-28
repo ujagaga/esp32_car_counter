@@ -15,7 +15,7 @@ the mounted camera.
   PSRAM, CH343 USB-UART plus native USB, 24-pin DVP camera socket).
 - **Camera:** OV5640 in the board's socket. Pin map in `car_counter/config.h`
   (Freenove / ESP32-S3-EYE layout).
-- **LED strip:** 10 × WS2812B on GPIO 14. `LED_PIN`, `LED_COUNT`,
+- **LED strip:** 10 × WS2811 on GPIO 14. `LED_PIN`, `LED_COUNT`,
   `LED_BRIGHTNESS` and the default `LED_COLOR_*` values are in
   `car_counter/config.h`. Use a 74AHCT125 level shifter (or a first LED near the ESP) and a
   ~330 Ω series resistor on the data line; share ground through the cable.
