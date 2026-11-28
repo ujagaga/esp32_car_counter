@@ -118,6 +118,8 @@ static String countJson() {
   JsonDocument doc;
   doc["free"] = COUNTER_free();
   doc["capacity"] = COUNTER_capacity();
+  JsonArray colors = doc["colors"].to<JsonArray>();
+  for (int i = 0; i < 3; ++i) colors.add(COUNTER_color(i));
   String value; serializeJson(doc, value); return value;
 }
 static esp_err_t countHandler(httpd_req_t *req) {
@@ -138,7 +140,10 @@ static esp_err_t countHandler(httpd_req_t *req) {
       return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Spaces must be 1-99");
   } else if (doc["delta"].is<int>() && abs(doc["delta"].as<int>()) == 1) {
     COUNTER_adjust(doc["delta"].as<int>());
-  } else return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected capacity or delta of 1 or -1");
+  } else if (doc["color"].is<int>() && doc["rgb"].is<uint32_t>()) {
+    if (!COUNTER_setColor(doc["color"].as<int>(), doc["rgb"].as<uint32_t>()))
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected color 0-2 and rgb 0-0xFFFFFF");
+  } else return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected capacity, delta of 1 or -1, or color and rgb");
   return json(req, countJson());
 }
 static esp_err_t otaHandler(httpd_req_t *req) {

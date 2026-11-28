@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 5
+#define FIRMWARE_VERSION 6
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -32,7 +32,7 @@
 #define LED_PIN        14
 #define LED_COUNT      10
 #define LED_BRIGHTNESS 64   // 0-255, scales all colors; each LED draws up to ~60 mA at 255 white
-// Strip colors as 0xRRGGBB.
+// Default strip colors (0xRRGGBB); changes made on the settings page are saved and win.
 #define LED_COLOR_GREEN  0x00FF00   // more than 2 free
 #define LED_COLOR_ORANGE 0xFF5000   // 2 or 1 free
 #define LED_COLOR_RED    0xFF0000   // full

@@ -51,7 +51,8 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <p id="message" role="status"></p>
 <section><h2>Free parking spaces</h2>
 <div><button id="count-down" type="button" aria-label="One less free space">−</button><span id="free" role="status">–</span><button id="count-up" type="button" aria-label="One more free space">+</button></div>
-<p><label>Number of spaces <input id="capacity" type="number" min="1" max="99" step="1"></label><button id="set-capacity" type="button">Set and reset count</button></p></section>
+<p><label>Number of spaces <input id="capacity" type="number" min="1" max="99" step="1"></label><button id="set-capacity" type="button">Set and reset count</button></p>
+<p>LED colors (saved when changed): <label>More than 2 free <input id="color0" type="color"></label> <label>2 or 1 free <input id="color1" type="color"></label> <label>Full <input id="color2" type="color"></label><br><small id="color-values"></small></p></section>
 <section><button id="toggle-stream">Start preview</button><button id="check-ota">Check firmware</button>
 <p id="firmware-status" role="status" aria-live="polite"></p>
 <img id="preview" alt="Camera preview" hidden></section>
@@ -208,11 +209,15 @@ async function loadWifi(){try{const state=JSON.parse(await request('/api/wifi'))
 }catch(e){message(e.message);}}
 function showCount(state){const el=$('free');el.textContent=state.free;
   el.className=state.free>2?'green':state.free>0?'orange':'red';
-  if(document.activeElement!==$('capacity'))$('capacity').value=state.capacity;}
+  if(document.activeElement!==$('capacity'))$('capacity').value=state.capacity;
+  const hex=v=>v.toString(16).padStart(6,'0');
+  state.colors.forEach((v,i)=>{if(document.activeElement!==$('color'+i))$('color'+i).value='#'+hex(v);});
+  $('color-values').textContent='config.h: '+state.colors.map(v=>'0x'+hex(v).toUpperCase()).join(', ');}
 async function loadCount(){try{showCount(JSON.parse(await request('/api/count')));}catch(e){message(e.message);}}
 async function postCount(body){try{showCount(JSON.parse(await request('/api/count',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})));}catch(e){message(e.message);}}
 $('count-down').onclick=()=>postCount({delta:-1});
 $('count-up').onclick=()=>postCount({delta:1});
+for(let i=0;i<3;i++)$('color'+i).onchange=e=>postCount({color:i,rgb:parseInt(e.target.value.slice(1),16)});
 $('set-capacity').onclick=()=>{const v=Number($('capacity').value);
   if(!Number.isInteger(v)||v<1||v>99){message('Spaces must be 1-99');return;}postCount({capacity:v});};
 let offline=false;

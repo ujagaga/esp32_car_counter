@@ -16,7 +16,7 @@ the mounted camera.
 - **Camera:** OV5640 in the board's socket. Pin map in `car_counter/config.h`
   (Freenove / ESP32-S3-EYE layout).
 - **LED strip:** 10 × WS2812B on GPIO 14. `LED_PIN`, `LED_COUNT`,
-  `LED_BRIGHTNESS` and the three `LED_COLOR_*` values are in
+  `LED_BRIGHTNESS` and the default `LED_COLOR_*` values are in
   `car_counter/config.h`. Use a 74AHCT125 level shifter (or a first LED near the ESP) and a
   ~330 Ω series resistor on the data line; share ground through the cable.
 - **Mounting (planned):** camera looks horizontally at the lane from about
@@ -68,6 +68,9 @@ strip, and a **Settings** button.
   spaces** with **Set and reset count** (sets the total and resets the free
   count to it). The default total is `DEFAULT_SPACES` in `config.h`; the
   values are saved and survive restarts and updates.
+- LED colors for each state (more than 2 free, 2 or 1 free, full). Changes
+  apply at once and are saved; the page also shows the values in `config.h`
+  format so they can be copied in as new defaults.
 - Live preview (MJPEG on port 81) and `/capture` for a single JPEG snapshot.
 - Camera settings. Changes apply immediately; **Save camera settings** keeps
   them after restart.
