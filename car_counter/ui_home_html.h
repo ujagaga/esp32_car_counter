@@ -55,7 +55,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <section><button id="toggle-stream">Start preview</button><button id="check-ota">Check firmware</button>
 <p id="firmware-status" role="status" aria-live="polite"></p>
 <img id="preview" alt="Camera preview" hidden></section>
-<details open><summary>Camera settings</summary><fieldset id="camera-fields" disabled>
+<details><summary>Camera settings</summary><fieldset id="camera-fields" disabled>
 <div id="camera-settings"></div><button id="save-camera">Save camera settings</button></fieldset>
 <p>Changes apply immediately. Save to keep them after restart. Lower JPEG quality numbers give better image quality and larger frames.</p></details>
 <section><h2>Wi-Fi</h2><p id="wifi-status"></p>
