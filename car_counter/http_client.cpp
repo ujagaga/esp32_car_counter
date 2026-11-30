@@ -27,6 +27,8 @@ static std::atomic<bool> requested{false}, busy{false};
 static unsigned long nextAttempt = 0;
 static unsigned long connectedAt = 0;
 static unsigned int attempts = 0;
+// Periodic checks log only failures and newer firmware, so they do not fill the log.
+static bool quiet = false;
 
 // A target newer than the running firmware means the last installed image did
 // not deliver the advertised version. Keep it across boots and Wi-Fi reconnects.
@@ -93,7 +95,7 @@ static bool getText(const String &url, const char *accept, size_t limit, String 
 
 static bool checkRepository() {
   updateStatus.store("checking");
-  LOG_append("OTA: checking GitHub firmware version");
+  if (!quiet) LOG_append("OTA: checking GitHub firmware version");
   String commit;
   String api = String("https://api.github.com/repos/") + OTA_GITHUB_REPOSITORY +
                "/commits/" + OTA_GITHUB_BRANCH;
@@ -113,8 +115,9 @@ static bool checkRepository() {
     LOG_append("OTA: invalid remote FIRMWARE_VERSION; skipping");
     return false;
   }
-  LOG_printf("OTA: device %lu, GitHub %lu\n", (unsigned long)FIRMWARE_VERSION,
-                (unsigned long)remoteVersion);
+  if (!quiet || remoteVersion > FIRMWARE_VERSION)
+    LOG_printf("OTA: device %lu, GitHub %lu\n", (unsigned long)FIRMWARE_VERSION,
+                  (unsigned long)remoteVersion);
   foundVersion.store(remoteVersion);
   if (remoteVersion <= FIRMWARE_VERSION) {
     updateStatus.store("up_to_date");
@@ -181,15 +184,20 @@ void HTTPC_init() {
 void HTTPC_process() {
   bool connected = connectedEvent.exchange(false);
   bool manual = requested.exchange(false);
-  if (connected || manual) {
+  bool periodic = !pending && WiFi.status() == WL_CONNECTED &&
+                  millis() - connectedAt >= OTA_CHECK_INTERVAL_MS;
+  if (connected || manual || periodic) {
+    quiet = !connected && !manual;
     pending = true;
     foundVersion.store(0);
     updateStatus.store("waiting");
     attempts = 0;
     nextAttempt = millis() + 1000;
     connectedAt = millis();
-    if (WiFi.status() == WL_CONNECTED) configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    LOG_append("OTA: check scheduled; waiting for network time");
+    if (!quiet) {
+      if (WiFi.status() == WL_CONNECTED) configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+      LOG_append("OTA: check scheduled; waiting for network time");
+    }
   }
   if (!pending || WiFi.status() != WL_CONNECTED ||
       (int32_t)(millis() - nextAttempt) < 0) return;

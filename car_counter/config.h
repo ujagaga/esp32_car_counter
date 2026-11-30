@@ -1,8 +1,9 @@
 #pragma once
-#define FIRMWARE_VERSION 12
+#define FIRMWARE_VERSION 13
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
+#define OTA_CHECK_INTERVAL_MS 600000  // also check GitHub every 10 min while connected
 // Setup AP remains available even when joining another network fails.
 #define WIFI_AP_SSID "CarCounter"
 #define WIFI_AP_PASSWORD ""

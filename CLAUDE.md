@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-11-30, firmware v12)
+## Status (2026-11-30, firmware v13)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -33,6 +33,9 @@ Working on hardware, updated only over OTA (USB no longer connected):
   `{"free": n}` to `/api/count` with `Authorization: Bearer <DEVICE_TOKEN>`
   on each change.
   Secrets (`appsettings.py`, `client_secret.json`, `*.db`) are git-ignored.
+- OTA check also runs every `OTA_CHECK_INTERVAL_MS` (10 min) while
+  connected (v13). Those periodic checks are quiet: they log only failures
+  and a newer version, because the device log holds only 4 KB.
 - Website upload (v12, `uploader.cpp`): POSTs the free count when it changes
   and every `UPLOAD_INTERVAL_MS` (3 min) regardless, retry every 30 s after a
   failure; only working/failing transitions are logged. URL (default in
