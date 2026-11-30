@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% macro action(person, name, label) %}
+<form method="post" action="{{ url_for('manage_users_post') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="email" value="{{ person.email }}"><button name="action" value="{{ name }}"{% if name == 'remove' %} class="danger"{% endif %}>{{ label }}</button></form>
+{% endmacro %}
+{% macro card(person) %}
+<article class="user"><img src="{{ person.picture or url_for('static', filename='blank_user.png') }}" alt="" width="40" height="40">
+  <div class="email">{{ person.email }}<small>{{ {0: 'Pending', 1: 'User', 2: 'Administrator'}[person.authorized] }}</small></div>
+  <div class="actions">{{ caller() }}</div>
+</article>
+{% endmacro %}
+{% block content %}
+<h2>Waiting for approval ({{ pending|length }})</h2>
+{% for person in pending %}{% call card(person) %}{{ action(person, 'authorize', 'Approve') }}{{ action(person, 'remove', 'Remove') }}{% endcall %}
+{% else %}<p>No pending registrations.</p>{% endfor %}
+<h2>Approved users ({{ approved|length }})</h2>
+{% for person in approved %}{% call card(person) %}{% if person.authorized == 1 %}{{ action(person, 'make_admin', 'Make admin') }}{% endif %}{{ action(person, 'remove', 'Remove') }}{% endcall %}
+{% else %}<p>No other approved users.</p>{% endfor %}
+{% endblock %}

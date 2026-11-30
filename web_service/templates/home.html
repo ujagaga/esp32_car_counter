@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="count">
+  <p>Free parking spaces</p>
+  <div id="free" role="status">–</div>
+  <p id="updated">No update from the device yet</p>
+</section>
+<script>
+async function poll(){
+  try{
+    const r=await fetch('{{ url_for("get_count") }}',{cache:'no-store'});
+    if(r.status===401){location.reload();return;}
+    const s=await r.json();
+    if(s.free!==null){
+      const el=document.getElementById('free');
+      el.textContent=s.free;el.className=s.free>2?'green':s.free>0?'orange':'red';
+      document.getElementById('updated').textContent='Updated '+new Date(s.updated_at*1000).toLocaleString();
+    }
+  }catch(e){}
+  setTimeout(poll,10000);
+}
+poll();
+</script>
+{% endblock %}

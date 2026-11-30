@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <a href="{{ url_for('index') }}">{{ title }}</a>
+  {% if user is defined and user %}<nav>
+    {% if user.authorized > 1 %}<a href="{{ url_for('manage_users') }}">Users</a>{% endif %}
+    <a href="{{ url_for('logout') }}">Sign out</a>
+  </nav>{% endif %}
+</header>
+<main>
+{% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

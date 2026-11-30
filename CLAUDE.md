@@ -27,6 +27,13 @@ Working on hardware, updated only over OTA (USB no longer connected):
   connected; it starts after `WIFI_AP_FALLBACK_MS` (5 min) without a
   connection, also at boot, and stops again on reconnect.
 
+- `web_service/` (2026-11-30): Flask app from the user's public-service-info
+  template (Google sign-in, admin approval emails, `/manage_users`). Approved
+  users see the free count and last update time. The device should POST
+  `{"free": n}` to `/api/count` with `Authorization: Bearer <DEVICE_TOKEN>`
+  on each change: firmware side not built yet (user chose server first).
+  Secrets (`appsettings.py`, `client_secret.json`, `*.db`) are git-ignored.
+
 Next step: mounted; collect log lines from real passes, then tune detection
 (see below).
 

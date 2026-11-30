@@ -1,0 +1,13 @@
+APP_TITLE = "Car Counter"
+ADMIN_EMAIL = "admin@email.com"                 # Seeded as the first admin account
+
+SMTP_SERVER = "your smtp server"                # STARTTLS
+SMTP_PORT = 587
+SMTP_USER = "account_mail@smtp.server"
+SMTP_PASS = "user_account_password"
+
+APP_SECRET_KEY = "SomeSuperSecretKey123"        # Used for Flask sessions and CSRF
+DEVICE_TOKEN = "SomeLongRandomString456"        # The device sends it as "Authorization: Bearer <token>"
+MAX_COOKIE_AGE = 60 * 60 * 24 * 30              # 30 days until you are asked to sign in again
+
+DB_NAME = "database.db"

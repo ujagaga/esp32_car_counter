@@ -1,0 +1,53 @@
+# Car Counter web service
+
+Flask app that shows the free parking spaces reported by the device, with the
+time of the last update. Based on the public-service-info app: Google sign-in,
+admin approval, user administration.
+
+## Accounts
+
+Users sign in with Google and wait for approval. Every admin gets an email
+with a one-click approval link; the user gets an email once approved. Levels:
+`0` pending, `1` user, `2` admin. `ADMIN_EMAIL` is seeded as the first admin.
+Admins approve, promote and remove users at `/manage_users`.
+
+In debug mode (`application.debug`), `/login` signs you in as
+`local@localhost` with admin rights, without Google.
+
+## Device API
+
+The device uploads the count whenever it changes:
+
+```sh
+curl -X POST https://<your-host>/api/count \
+  -H "Authorization: Bearer <DEVICE_TOKEN>" \
+  -H "Content-Type: application/json" -d '{"free": 3}'
+```
+
+Returns `{"free": 3, "updated_at": <unix time>}`; 403 for a wrong token, 400
+for a body that is not `{"free": <integer 0-999>}`. The update time is when
+the server received the value.
+
+Signed-in users' pages read `GET /api/count` (same JSON) every 10 seconds and
+show the time in the browser's time zone.
+
+## Setup
+
+```sh
+pip install flask flask-wtf requests
+cp appsettings.py.example appsettings.py   # then fill it in
+```
+
+Save the Google OAuth client secrets as `client_secret.json`, with
+`https://<your-host>/oauth2callback` registered as a redirect URI.
+`appsettings.py`, `client_secret.json` and the database are git-ignored: this
+repository is public. The SQLite database is created on first start.
+
+## Running
+
+```sh
+python index.py                      # development, port 5000
+gunicorn -w 2 index:application      # production
+```
+
+On CGI hosting, `cgi_serve.py` is the entry point.

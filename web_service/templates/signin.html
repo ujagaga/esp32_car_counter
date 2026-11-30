@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h1>Sign in</h1>
+  <p>Sign in with Google to see the free parking spaces. New accounts need administrator approval.</p>
+  <a class="button" href="{{ url_for('authorize') }}">Continue with Google</a>
+</section>
+{% endblock %}
