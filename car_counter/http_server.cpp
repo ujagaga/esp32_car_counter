@@ -93,6 +93,10 @@ static esp_err_t infoHandler(httpd_req_t *req) {
   doc["ota_found_version"] = HTTPC_foundVersion();
   doc["ota_status"] = HTTPC_updateStatus();
   doc["free_heap"] = ESP.getFreeHeap();
+  time_t now = time(nullptr);
+  char clock[24] = "not set";
+  if (now >= 1704067200) strftime(clock, sizeof(clock), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+  doc["time"] = clock;
   String value; serializeJson(doc, value); return json(req, value);
 }
 static esp_err_t wifiHandler(httpd_req_t *req) {

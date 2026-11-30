@@ -60,7 +60,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <div id="camera-settings"></div><button id="save-camera">Save camera settings</button></fieldset>
 <p>Changes apply immediately. Save to keep them after restart. Lower JPEG quality numbers give better image quality and larger frames.</p></details>
 <section><h2>Wi-Fi</h2><p id="wifi-status"></p>
-<form id="wifi-form"><label>Mode <select id="wifi-mode"><option value="station">Station + setup AP</option><option value="ap">Access point only</option></select></label>
+<form id="wifi-form"><label>Mode <select id="wifi-mode"><option value="station">Station + setup AP</option><option value="station_only">Station only (setup AP after 5 min offline)</option><option value="ap">Access point only</option></select></label>
 <label>SSID <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
 <label>Password <input id="wifi-pass" type="password" maxlength="63" autocomplete="new-password"></label>
 <button type="submit">Save Wi-Fi settings</button></form></section>
@@ -177,7 +177,7 @@ async function checkFirmwareStatus(){
     const active=!!(info.ota_busy||info.ota_pending);
     if(active&&firmware.started===null)firmware.started=Date.now();
     $('check-ota').disabled=active||firmware.posting;
-    $('info').textContent='V'+info.version+(info.invalid_version?' — invalid target V'+info.invalid_version:'');
+    $('info').textContent='V'+info.version+(info.invalid_version?' — invalid target V'+info.invalid_version:'')+' · UTC '+info.time;
   }catch(e){
     firmware.offline=true;
     if(firmware.started===null)firmware.started=Date.now();
