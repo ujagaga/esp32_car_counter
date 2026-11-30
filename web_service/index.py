@@ -114,7 +114,8 @@ def index():
 def get_count():
     if not current_user():
         return jsonify(error="Sign in required"), 401
-    return jsonify(database.get_count(g.db) or {"free": None, "updated_at": None})
+    # Server time lets the page judge how old the update is without trusting the viewer's clock.
+    return jsonify({"free": None, "updated_at": None, **(database.get_count(g.db) or {}), "now": int(time.time())})
 
 
 @application.route('/api/count', methods=['POST'])

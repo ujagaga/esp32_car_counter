@@ -3,7 +3,7 @@
 <section class="count">
   <p>Free parking spaces</p>
   <div id="free" role="status">–</div>
-  <p id="updated">No update from the device yet</p>
+  <p><span id="dot" class="dot offline"></span><span id="updated">No update from the device yet</span></p>
 </section>
 <script>
 async function poll(){
@@ -11,6 +11,8 @@ async function poll(){
     const r=await fetch('{{ url_for("get_count") }}',{cache:'no-store'});
     if(r.status===401){location.reload();return;}
     const s=await r.json();
+    // The device uploads at least every 3 minutes; older than 7 means it does not reach the site.
+    document.getElementById('dot').className='dot '+(s.updated_at!==null&&s.now-s.updated_at<=420?'online':'offline');
     if(s.free!==null){
       const el=document.getElementById('free');
       el.textContent=s.free;el.className=s.free>2?'green':s.free>0?'orange':'red';

@@ -39,12 +39,12 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}section,details{bac
 @media(max-width:900px){.camera-row{grid-template-columns:1fr;gap:12px}}
 pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{font-size:5em;font-weight:bold;margin:0 16px;min-width:1.5em;display:inline-block;text-align:center}#free.green{color:#3fb950}#free.orange{color:#f0883e}#free.red{color:#f85149}
 #message{min-height:1.5em;color:#67d5ec}summary{cursor:pointer;font-size:1.2em}
-#wifi-form{display:grid;gap:12px;max-width:620px}
-#wifi-form label{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:16px;min-width:0}
-#wifi-form input,#wifi-form select{box-sizing:border-box;width:100%;min-width:0;margin:0}
+#wifi-form,#upload-form{display:grid;gap:12px;max-width:620px}
+#wifi-form label,#upload-form label{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:16px;min-width:0}
+#wifi-form input,#wifi-form select,#upload-form input{box-sizing:border-box;width:100%;min-width:0;margin:0}
 #wifi-form p{margin:0 0 0 116px;line-height:1.5;color:#bac5d1}
-#wifi-form button{justify-self:start;margin:0 0 0 116px}
-@media(max-width:480px){#wifi-form label{grid-template-columns:1fr;gap:6px}#wifi-form p,#wifi-form button{margin-left:0}}
+#wifi-form button,#upload-form button{justify-self:start;margin:0 0 0 116px}
+@media(max-width:480px){#wifi-form label,#upload-form label{grid-template-columns:1fr;gap:6px}#wifi-form p,#wifi-form button,#upload-form button{margin-left:0}}
 </style></head><body>
 <h1>Car Counter settings <small id="info"></small></h1>
 <p><a href="/">Home</a> · <a href="/capture" target="_blank">Snapshot</a></p>
@@ -64,6 +64,10 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <label>SSID <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
 <label>Password <input id="wifi-pass" type="password" maxlength="63" autocomplete="new-password"></label>
 <button type="submit">Save Wi-Fi settings</button></form></section>
+<section><h2>Website upload</h2><p id="upload-status"></p>
+<form id="upload-form"><label>URL <input id="upload-url" maxlength="200" placeholder="empty disables upload"></label>
+<label>Token <input id="upload-token" type="password" maxlength="100" autocomplete="new-password"></label>
+<button type="submit">Save upload settings</button></form></section>
 <section><h2>Device log</h2><pre id="logs"></pre></section>
 <script>
 const $=id=>document.getElementById(id);
@@ -204,6 +208,19 @@ async function loadWifi(){try{const state=JSON.parse(await request('/api/wifi'))
   $('wifi-mode').value=state.mode;$('wifi-ssid').value=state.ssid;
   showWifi(state);
 }catch(e){message(e.message);}}
+function showUpload(s){
+  $('upload-token').placeholder=s.token_set?'saved; leave empty to keep':'not set';
+  $('upload-status').textContent=!s.url||!s.token_set?'Upload off (needs URL and token).':
+    s.failed?'Last upload failed (status '+s.status+'); see device log.':
+    s.last_ok_s<0?'Waiting for the first upload.':'Last upload OK '+s.last_ok_s+' s ago.';}
+async function loadUpload(){try{const s=JSON.parse(await request('/api/upload'));
+  if(document.activeElement!==$('upload-url'))$('upload-url').value=s.url;showUpload(s);}catch(e){message(e.message);}}
+$('upload-form').onsubmit=async event=>{
+  event.preventDefault();
+  try{showUpload(JSON.parse(await request('/api/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('upload-url').value.trim(),token:$('upload-token').value})})));
+    $('upload-token').value='';message('Upload settings saved');}
+  catch(e){message(e.message);}
+};
 function showCount(state){const el=$('free');el.textContent=state.free;
   el.className=state.free>2?'green':state.free>0?'orange':'red';
   if(document.activeElement!==$('capacity'))$('capacity').value=state.capacity;
@@ -223,9 +240,10 @@ async function poll(){
   try{const text=await request('/api/logs');if($('logs').textContent!==text){$('logs').textContent=text;$('logs').scrollTop=$('logs').scrollHeight;}
     showWifi(JSON.parse(await request('/api/wifi')));
     showCount(JSON.parse(await request('/api/count')));
+    showUpload(JSON.parse(await request('/api/upload')));
     if(offline){loadCamera();loadWifi();}offline=false;
   }catch(e){offline=true;}
   setTimeout(poll,2000);
 }
-checkFirmwareStatus();loadCamera();loadWifi();loadCount();poll();
+checkFirmwareStatus();loadCamera();loadWifi();loadCount();loadUpload();poll();
 </script></body></html>)HTML";

@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 11
+#define FIRMWARE_VERSION 12
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -40,6 +40,10 @@
 #define LED_COLOR_RED    0xFF0000   // full
 // Free spaces used until a different number is saved on the web page.
 #define DEFAULT_SPACES 9
+// Website upload of the free count. The token is set on the settings page (repo is public).
+#define UPLOAD_DEFAULT_URL  "https://parking.radinaradionica.com/api/count"
+#define UPLOAD_INTERVAL_MS  180000  // upload even without a change, so the website sees the device is online
+#define UPLOAD_RETRY_MS     30000   // retry delay after a failed upload
 // Motion detection (simple test settings: anything crossing the picture counts).
 #define DETECT_PIXEL_DIFF  30     // gray-level change (0-255) that marks a pixel as changed
 #define DETECT_TOP         55     // % of height: only rows below this are checked (the wall cars pass in front of)

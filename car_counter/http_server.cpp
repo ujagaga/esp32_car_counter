@@ -9,6 +9,7 @@
 #include "counter.h"
 #include "http_client.h"
 #include "logger.h"
+#include "uploader.h"
 #include "wifi_connection.h"
 #include "ui_home_html.h"
 static httpd_handle_t commands = nullptr, stream = nullptr;
@@ -150,6 +151,23 @@ static esp_err_t countHandler(httpd_req_t *req) {
   } else return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected capacity, delta of 1 or -1, or color and rgb");
   return json(req, countJson());
 }
+static esp_err_t uploadHandler(httpd_req_t *req) {
+  if (req->method == HTTP_GET) return json(req, UPLOAD_status());
+  if (!req->content_len || req->content_len > 512)
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected JSON body up to 512 bytes");
+  char body[513]; size_t received = 0;
+  while (received < req->content_len) {
+    int n = httpd_req_recv(req, body + received, req->content_len - received);
+    if (n <= 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Incomplete request body");
+    received += n;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, body, received) || !doc["url"].is<String>() || !doc["token"].is<String>())
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected url and token strings");
+  if (!UPLOAD_configure(doc["url"].as<String>(), doc["token"].as<String>()))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "URL must start with https:// (or be empty to disable)");
+  return json(req, UPLOAD_status());
+}
 static esp_err_t otaHandler(httpd_req_t *req) {
   if (!HTTPC_requestCheck()) {
     httpd_resp_set_status(req, "409 Conflict"); return text(req, "OTA requires station Wi-Fi; check may already be queued or busy");
@@ -171,7 +189,7 @@ void HTTPSRV_init() {
   if (commands || stream) return;
   stopping.store(false);
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.max_uri_handlers = 13; config.stack_size = 8192;
+  config.max_uri_handlers = 15; config.stack_size = 8192;
   config.recv_wait_timeout = 3; config.send_wait_timeout = 3;
   config.lru_purge_enable = true;
   if (httpd_start(&commands, &config) == ESP_OK) {
@@ -188,6 +206,8 @@ void HTTPSRV_init() {
     route(commands, "/api/ota", HTTP_POST, otaHandler);
     route(commands, "/api/count", HTTP_GET, countHandler);
     route(commands, "/api/count", HTTP_POST, countHandler);
+    route(commands, "/api/upload", HTTP_GET, uploadHandler);
+    route(commands, "/api/upload", HTTP_POST, uploadHandler);
   } else LOG_append("ERR HTTP server startup failed");
   config.server_port = 81; config.ctrl_port += 1; config.stack_size = 4096;
   if (httpd_start(&stream, &config) == ESP_OK) route(stream, "/stream", HTTP_GET, streamHandler);

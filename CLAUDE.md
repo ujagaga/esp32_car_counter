@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-11-30, firmware v11)
+## Status (2026-11-30, firmware v12)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -31,8 +31,23 @@ Working on hardware, updated only over OTA (USB no longer connected):
   template (Google sign-in, admin approval emails, `/manage_users`). Approved
   users see the free count and last update time. The device should POST
   `{"free": n}` to `/api/count` with `Authorization: Bearer <DEVICE_TOKEN>`
-  on each change: firmware side not built yet (user chose server first).
+  on each change.
   Secrets (`appsettings.py`, `client_secret.json`, `*.db`) are git-ignored.
+- Website upload (v12, `uploader.cpp`): POSTs the free count when it changes
+  and every `UPLOAD_INTERVAL_MS` (3 min) regardless, retry every 30 s after a
+  failure; only working/failing transitions are logged. URL (default in
+  `config.h`) and token are set on `/settings` and saved in NVS; the token is
+  never in source. The website shows a pulsing green dot when the last update
+  is at most 7 min old, red otherwise.
+- Deployed at https://parking.radinaradionica.com on Loopia CGI hosting
+  (`ssh loopia`, FreeBSD: BSD sed). The repo is cloned into
+  `~/parking.radinaradionica.com/public_html/cgi-bin`; `.htaccess` points at
+  `cgi-bin/web_service/cgi_serve.py`, blocks everything else in `cgi-bin`,
+  and has `CGIPassAuth On` for the device token. `appsettings.py` there takes
+  admin email and Loopia SMTP from the 3D printer server (`ssh radionica`,
+  `~/Applications/3d-printer-server/settings.py`) with its own random secret
+  key and device token; `client_secret.json` is that server's Google OAuth
+  client (project `printer-server-507519`).
 
 Next step: mounted; collect log lines from real passes, then tune detection
 (see below).

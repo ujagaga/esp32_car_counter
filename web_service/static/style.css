@@ -10,6 +10,10 @@ button.danger{border-color:#f85149}
 .count{text-align:center;margin-top:5vh}
 #free{font-size:min(50vw,45vh);font-weight:bold;line-height:1}
 #updated{color:#8b949e}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.dot.offline{background:#f85149}
+.dot.online{background:#3fb950;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 #3fb95099}50%{opacity:.5;box-shadow:0 0 0 6px #3fb95000}}
 .green{color:#3fb950}.orange{color:#f0883e}.red{color:#f85149}
 .user{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #30363d}
 .user img{border-radius:50%}

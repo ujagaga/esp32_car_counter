@@ -28,8 +28,10 @@ Returns `{"free": 3, "updated_at": <unix time>}`; 403 for a wrong token, 400
 for a body that is not `{"free": <integer 0-999>}`. The update time is when
 the server received the value.
 
-Signed-in users' pages read `GET /api/count` (same JSON) every 10 seconds and
-show the time in the browser's time zone.
+Signed-in users' pages read `GET /api/count` (same JSON plus the server's
+`now`) every 10 seconds and show the time in the browser's time zone. The
+device uploads at least every 3 minutes, so a dot before the time pulses green
+while the last update is at most 7 minutes old and turns red otherwise.
 
 ## Setup
 
@@ -50,4 +52,6 @@ python index.py                      # development, port 5000
 gunicorn -w 2 index:application      # production
 ```
 
-On CGI hosting, `cgi_serve.py` is the entry point.
+On CGI hosting, `cgi_serve.py` is the entry point. Apache does not pass the
+`Authorization` header to CGI scripts by default, so add `CGIPassAuth On` to
+`.htaccess`, or every device upload gets 403.
