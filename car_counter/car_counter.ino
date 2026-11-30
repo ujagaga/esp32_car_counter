@@ -20,5 +20,6 @@ void setup() {
 void loop() {
   WIFIC_process();
   HTTPC_process();
+  COUNTER_process();
   delay(50);
 }

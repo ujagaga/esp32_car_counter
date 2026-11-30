@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-11-29, firmware v7)
+## Status (2026-11-30, firmware v9)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -14,10 +14,15 @@ Working on hardware, updated only over OTA (USB no longer connected):
   pickers on the settings page (saved in NVS, v6).
 - Home page `/` shows only the count; everything else is on `/settings`.
 - Simple motion detection (v4, `detect.cpp`) for hand testing. It has no
-  car-versus-person filter yet. The user has not reported hand-test results.
+  car-versus-person filter yet. v9 limits it to the wall area (see below).
+- Free count resets to the total at midnight UTC (v9, `COUNTER_process()`).
+  Time comes from the NTP sync already started on Wi-Fi connect for OTA. The
+  last reset day is saved in NVS, so a reset missed while off or offline
+  happens once time is available again. NVS wear is not a concern (estimated
+  centuries even at 100 passes a day).
 
-Next step: mount at the garage entrance, collect snapshots, then tune
-detection (see below).
+Next step: mounted; collect log lines from real passes, then tune detection
+(see below).
 
 ## Decisions
 
@@ -40,8 +45,12 @@ detection (see below).
 
 ## Installation geometry
 
-- Camera looks horizontally at the lane from about 60 cm, at car roof height.
-  A passing car fills the whole frame.
+- Mounted 2026-11-30 (final position for now). Camera looks horizontally
+  across the lane. The bottom half of the frame is a plain wall behind the
+  lane; passing cars cover it. Above the wall line (~51% of the height): a car
+  parked outside the garage entrance (never counted), two black pillars,
+  trees and sky. Detection only checks rows below `DETECT_TOP` (55%) so those
+  are ignored (v9).
 - Entering cars move left → right in the picture (free spaces −1); leaving
   cars move right → left (+1). If reversed after mounting, toggle **Mirror**
   in camera settings and save (no code change). Count is clamped to 0..total.
@@ -62,7 +71,8 @@ detection (see below).
 - Every event is in the device log (`/settings` page or `/api/logs`), e.g.
   `Detect: 12% -> 85%, car entering`.
 - Tunables in `car_counter/config.h` (compile-time, need a release):
-  `DETECT_PIXEL_DIFF` 30, `DETECT_MIN_AREA` 3, `DETECT_EDGE` 35,
+  `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
+  checked rows), `DETECT_EDGE` 35,
   `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000.
 - A car filling the frame should still work: its front enters on one side and
   its tail leaves on the other. A person walking across is counted too: this

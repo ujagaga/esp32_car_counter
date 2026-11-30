@@ -69,14 +69,15 @@ static void detectTask(void *) {
       continue;
     }
 
-    // Count changed pixels and their mean column (0-100% of the width).
+    // Count changed pixels below DETECT_TOP and their mean column (0-100% of the width).
+    uint16_t top = height * DETECT_TOP / 100;
     uint32_t changed = 0, sumX = 0;
-    for (uint16_t y = 0; y < height; ++y)
+    for (uint16_t y = top; y < height; ++y)
       for (uint16_t x = 0; x < width; ++x) {
         size_t i = (size_t)y * width + x;
         if (abs(gray[i] - background[i]) > DETECT_PIXEL_DIFF) { ++changed; sumX += x; }
       }
-    bool motion = changed * 100 >= pixels * DETECT_MIN_AREA;
+    bool motion = changed * 100 >= (uint32_t)(height - top) * width * DETECT_MIN_AREA;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
 
     if (!active) {

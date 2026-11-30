@@ -9,6 +9,7 @@
 static SemaphoreHandle_t mutex = nullptr;
 static Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_BRG + NEO_KHZ800);
 static int capacity = DEFAULT_SPACES, freeSpaces = DEFAULT_SPACES;
+static int resetDay = -1;  // UTC day (days since 1970) of the last midnight reset
 static uint32_t colors[3] = {LED_COLOR_GREEN, LED_COLOR_ORANGE, LED_COLOR_RED};
 
 // Called with the mutex held.
@@ -17,6 +18,7 @@ static void save() {
   if (!prefs.begin("counter", false)) { LOG_append("ERR saving count"); return; }
   prefs.putInt("capacity", capacity);
   prefs.putInt("free", freeSpaces);
+  prefs.putInt("day", resetDay);
   prefs.putBytes("colors", colors, sizeof(colors));
   prefs.end();
 }
@@ -33,6 +35,7 @@ void COUNTER_init() {
   if (prefs.begin("counter", true)) {
     capacity = prefs.getInt("capacity", DEFAULT_SPACES);
     freeSpaces = constrain(prefs.getInt("free", capacity), 0, capacity);
+    resetDay = prefs.getInt("day", -1);
     if (prefs.getBytesLength("colors") == sizeof(colors)) prefs.getBytes("colors", colors, sizeof(colors));
     prefs.end();
   }
@@ -60,6 +63,21 @@ bool COUNTER_setCapacity(int value) {
   xSemaphoreGive(mutex);
   LOG_printf("Spaces set to %d", value);
   return true;
+}
+
+void COUNTER_process() {
+  time_t now = time(nullptr);
+  if (now < 1704067200) return;  // clock not set by NTP yet
+  int day = now / 86400;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  bool first = resetDay < 0, reset = !first && day != resetDay;
+  if (first || reset) {
+    resetDay = day;
+    if (reset) freeSpaces = capacity;
+    save(); show();
+  }
+  xSemaphoreGive(mutex);
+  if (reset) LOG_printf("Midnight UTC: free spaces reset to %d", capacity);
 }
 
 void COUNTER_adjust(int delta) {
