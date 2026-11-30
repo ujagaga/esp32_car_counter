@@ -7,6 +7,7 @@
 #include <time.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+#include <esp_heap_caps.h>
 #include "http_client.h"
 #include "config.h"
 #include "firmware_version.h"
@@ -79,7 +80,13 @@ static bool getText(const String &url, const char *accept, size_t limit, String 
     body = http.getString();
     ok = body.length() == (size_t)size;
   }
-  if (!ok) LOG_printf("OTA: HTTP request failed (status %d, size %d)\n", status, size);
+  if (!ok) {
+    char tlsError[100] = "";
+    client.lastError(tlsError, sizeof(tlsError));
+    LOG_printf("OTA: HTTP request failed (status %d, size %d); TLS: %s; largest free block %u; time %lld\n",
+               status, size, tlsError, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+               (long long)time(nullptr));
+  }
   http.end();
   return ok;
 }

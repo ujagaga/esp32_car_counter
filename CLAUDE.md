@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-11-30, firmware v10)
+## Status (2026-11-30, firmware v11)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -21,6 +21,8 @@ Working on hardware, updated only over OTA (USB no longer connected):
   happens once time is available again. NVS wear is not a concern (estimated
   centuries even at 100 passes a day). The settings page header shows the
   device UTC clock ("not set" before NTP) from `/api/info` (v10).
+- A failed GitHub request logs the TLS error, largest free internal heap
+  block and Unix time (v11), to diagnose OTA "status -1" failures.
 - Wi-Fi mode "Station only" (v10): setup AP off while the station is
   connected; it starts after `WIFI_AP_FALLBACK_MS` (5 min) without a
   connection, also at boot, and stops again on reconnect.
