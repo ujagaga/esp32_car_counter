@@ -171,6 +171,13 @@ static esp_err_t uploadHandler(httpd_req_t *req) {
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "URL must start with https:// (or be empty to disable)");
   return json(req, UPLOAD_status());
 }
+static esp_err_t scanHandler(httpd_req_t *req) {
+  String result = WIFIC_scan();
+  if (result.isEmpty()) {
+    httpd_resp_set_status(req, "503 Service Unavailable"); return text(req, "Wi-Fi scan failed or busy; try again");
+  }
+  return json(req, result);
+}
 static esp_err_t otaHandler(httpd_req_t *req) {
   if (!HTTPC_requestCheck()) {
     httpd_resp_set_status(req, "409 Conflict"); return text(req, "OTA requires station Wi-Fi; check may already be queued or busy");
@@ -192,7 +199,7 @@ void HTTPSRV_init() {
   if (commands || stream) return;
   stopping.store(false);
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.max_uri_handlers = 15; config.stack_size = 8192;
+  config.max_uri_handlers = 16; config.stack_size = 8192;
   config.recv_wait_timeout = 3; config.send_wait_timeout = 3;
   config.lru_purge_enable = true;
   if (httpd_start(&commands, &config) == ESP_OK) {
@@ -206,6 +213,7 @@ void HTTPSRV_init() {
     route(commands, "/api/info", HTTP_GET, infoHandler);
     route(commands, "/api/wifi", HTTP_GET, wifiHandler);
     route(commands, "/api/wifi", HTTP_POST, wifiHandler);
+    route(commands, "/api/wifi/scan", HTTP_GET, scanHandler);
     route(commands, "/api/ota", HTTP_POST, otaHandler);
     route(commands, "/api/count", HTTP_GET, countHandler);
     route(commands, "/api/count", HTTP_POST, countHandler);

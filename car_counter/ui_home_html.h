@@ -49,25 +49,26 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <h1>Car Counter settings <small id="info"></small></h1>
 <p><a href="/">Home</a> · <a href="/capture" target="_blank">Snapshot</a></p>
 <p id="message" role="status"></p>
-<section><h2>Free parking spaces</h2>
+<details><summary>Free parking spaces</summary>
 <div><button id="count-down" type="button" aria-label="One less free space">−</button><span id="free" role="status">–</span><button id="count-up" type="button" aria-label="One more free space">+</button></div>
 <p><label>Number of spaces <input id="capacity" type="number" min="1" max="99" step="1"></label><button id="set-capacity" type="button">Set and reset count</button></p>
-<p>LED colors (saved when changed): <label>More than 2 free <input id="color0" type="color"></label> <label>2 or 1 free <input id="color1" type="color"></label> <label>Full <input id="color2" type="color"></label><br><small id="color-values"></small></p></section>
-<section><button id="toggle-stream">Start preview</button><button id="check-ota">Check firmware</button>
+<p>LED colors (saved when changed): <label>More than 2 free <input id="color0" type="color"></label> <label>2 or 1 free <input id="color1" type="color"></label> <label>Full <input id="color2" type="color"></label><br><small id="color-values"></small></p></details>
+<details><summary>Preview and firmware</summary><button id="toggle-stream">Start preview</button><button id="check-ota">Check firmware</button>
 <p id="firmware-status" role="status" aria-live="polite"></p>
-<img id="preview" alt="Camera preview" hidden></section>
+<img id="preview" alt="Camera preview" hidden></details>
 <details><summary>Camera settings</summary><fieldset id="camera-fields" disabled>
 <div id="camera-settings"></div><button id="save-camera">Save camera settings</button></fieldset>
 <p>Changes apply immediately. Save to keep them after restart. Lower JPEG quality numbers give better image quality and larger frames.</p></details>
-<section><h2>Wi-Fi</h2><p id="wifi-status"></p><p id="clock"></p>
+<details><summary>Wi-Fi</summary><p id="wifi-status"></p><p id="clock"></p>
 <form id="wifi-form"><label>Mode <select id="wifi-mode"><option value="station">Station + setup AP</option><option value="station_only">Station only (setup AP after 5 min offline)</option><option value="ap">Access point only</option></select></label>
 <label>SSID <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
 <label>Password <input id="wifi-pass" type="password" maxlength="63" autocomplete="new-password"></label>
-<button type="submit">Save Wi-Fi settings</button></form></section>
-<section><h2>Website upload</h2><p id="upload-status"></p>
+<button type="submit">Save Wi-Fi settings</button></form>
+<p><button id="wifi-scan" type="button">Scan networks</button></p><ul id="wifi-list"></ul></details>
+<details><summary>Website upload</summary><p id="upload-status"></p>
 <form id="upload-form"><label>URL <input id="upload-url" maxlength="200" placeholder="empty disables upload"></label>
 <label>Token <input id="upload-token" type="password" maxlength="100" autocomplete="new-password"></label>
-<button type="submit">Save upload settings</button></form></section>
+<button type="submit">Save upload settings</button></form></details>
 <section><h2>Device log</h2><pre id="logs"></pre></section>
 <script>
 const $=id=>document.getElementById(id);
@@ -209,6 +210,14 @@ $('wifi-form').onsubmit=async event=>{
   catch(e){message(e.message);}
 };
 function showWifi(state){$('wifi-status').textContent=(state.connected?'Connected at '+state.ip+' · signal '+state.rssi+' dBm ('+(state.rssi>=-67?'good':state.rssi>=-75?'fair':'weak')+')':'Setup AP '+state.ap_ssid+' at '+state.ap_ip);}
+$('wifi-scan').onclick=async()=>{
+  $('wifi-scan').disabled=true;
+  try{const list=JSON.parse(await request('/api/wifi/scan')).sort((a,b)=>b.rssi-a.rssi);
+    $('wifi-list').replaceChildren(...list.map(n=>{const li=document.createElement('li');
+      li.textContent=(n.ssid||'(hidden)')+' · '+n.rssi+' dBm · channel '+n.channel+(n.open?' · open':'');return li;}));
+    if(!list.length)message('No networks found.');
+  }catch(e){message(e.message);}finally{$('wifi-scan').disabled=false;}
+};
 async function loadWifi(){try{const state=JSON.parse(await request('/api/wifi'));
   $('wifi-mode').value=state.mode;$('wifi-ssid').value=state.ssid;
   showWifi(state);

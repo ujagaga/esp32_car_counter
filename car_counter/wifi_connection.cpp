@@ -116,6 +116,21 @@ void WIFIC_process() {
   bool wantAP = !onlyStation || (!connected && millis() - lostAt >= WIFI_AP_FALLBACK_MS);
   if (!waiting && wantAP != apOn) setAP(wantAP);
 }
+String WIFIC_scan() {
+  int count = WiFi.scanNetworks(false, true);
+  if (count < 0) return "";
+  JsonDocument doc;
+  JsonArray list = doc.to<JsonArray>();
+  for (int i = 0; i < count; ++i) {
+    JsonObject item = list.add<JsonObject>();
+    item["ssid"] = WiFi.SSID(i);
+    item["rssi"] = WiFi.RSSI(i);
+    item["channel"] = WiFi.channel(i);
+    item["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+  }
+  WiFi.scanDelete();
+  String result; serializeJson(doc, result); return result;
+}
 String WIFIC_status() {
   JsonDocument doc;
   if (mutex) xSemaphoreTake(mutex, portMAX_DELAY);

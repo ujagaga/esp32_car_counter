@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-01, firmware v14)
+## Status (2026-12-01, firmware v15)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -26,7 +26,9 @@ Working on hardware, updated only over OTA (USB no longer connected):
   ~550 ms) and sometimes cuts TLS (OTA "SSL - The connection indicated an
   EOF"; the retry works). `/settings` shows station RSSI (v14). The page
   waits 5 s for `/api/info` and shows "Device offline" only after 3 failures
-  in a row (v14); before, one reply over 2 s showed it.
+  in a row (v14); before, one reply over 2 s showed it. **Scan networks** on
+  `/settings` (v15, `GET /api/wifi/scan`) lists nearby networks sorted by
+  signal; the scan blocks the web server and station traffic ~2–3 s.
 - A failed GitHub request logs the TLS error, largest free internal heap
   block and Unix time (v11), to diagnose OTA "status -1" failures.
 - Wi-Fi mode "Station only" (v10): setup AP off while the station is
