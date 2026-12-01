@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 16
+#define FIRMWARE_VERSION 17
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -45,6 +45,10 @@
 #define UPLOAD_DEFAULT_URL  "https://parking.radinaradionica.com/api/count"
 #define UPLOAD_INTERVAL_MS  180000  // upload even without a change, so the website sees the device is online
 #define UPLOAD_RETRY_MS     30000   // retry delay after a failed upload
+// Tuning snapshots uploaded to the website (upload URL with /snapshot in place of /count):
+// start, peak and end frame of a pass, and one frame of the empty lane every hour.
+#define SNAPSHOT_GAP_MS     120000   // at most one pass per 2 min, so false triggers cannot flood the Wi-Fi
+#define SNAPSHOT_EMPTY_MS   3600000
 // Wi-Fi/upload settings changed on the website are undone unless an upload works within this time.
 #define REMOTE_TRIAL_MS     600000
 // Motion detection defaults (simple test settings: anything crossing the picture counts).

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <atomic>
 #include <jpeg_decoder.h>
 #include <Preferences.h>
 #include "camera.h"
@@ -8,7 +9,14 @@
 #include "logger.h"
 
 static uint8_t *jpeg = nullptr, *rgb = nullptr, *gray = nullptr, *background = nullptr;
-static size_t jpegSize = 0, rgbSize = 0, pixels = 0;
+static size_t jpegSize = 0, rgbSize = 0, pixels = 0, jpegLength = 0;
+
+// Tuning snapshots: copies of the start, peak and end frame of a pass, joined
+// into `snap` and handed to the uploader while `snapReady` is set.
+static uint8_t *frameCopy[3] = {}, *snap = nullptr;
+static size_t frameCopySize[3] = {}, frameLength[3] = {}, snapSize = 0, snapLength = 0;
+static char snapSizes[40], snapLabel[120];
+static std::atomic<bool> snapReady{false};
 
 struct Tunable { const char *name; int minimum, maximum; volatile int value; };
 static Tunable tunables[] = {
@@ -29,6 +37,40 @@ static bool ensure(uint8_t *&buffer, size_t &size, size_t needed) {
   return buffer != nullptr;
 }
 
+// Copies the current camera JPEG into snapshot slot i.
+static void keep(int i) {
+  bool ok = ensure(frameCopy[i], frameCopySize[i], jpegLength);
+  if (ok) memcpy(frameCopy[i], jpeg, jpegLength);
+  frameLength[i] = ok ? jpegLength : 0;
+}
+
+// Hands slots 0..count-1 to the uploader; false while the previous ones are not uploaded yet.
+static bool publish(int count, const char *label) {
+  if (snapReady) return false;
+  size_t total = 0;
+  for (int i = 0; i < count; ++i) total += frameLength[i];
+  if (!ensure(snap, snapSize, total)) return false;
+  snapLength = 0; snapSizes[0] = 0;
+  for (int i = 0; i < count; ++i) {
+    if (!frameLength[i]) continue;  // copy failed; the size list leaves it out
+    memcpy(snap + snapLength, frameCopy[i], frameLength[i]);
+    snapLength += frameLength[i];
+    snprintf(snapSizes + strlen(snapSizes), sizeof(snapSizes) - strlen(snapSizes), "%s%u",
+             snapSizes[0] ? "," : "", (unsigned)frameLength[i]);
+  }
+  strlcpy(snapLabel, label, sizeof(snapLabel));
+  snapReady = snapLength > 0;
+  return snapReady;
+}
+
+bool DETECT_snapshot(const uint8_t *&data, size_t &length, const char *&sizes, const char *&label) {
+  if (!snapReady) return false;
+  data = snap; length = snapLength; sizes = snapSizes; label = snapLabel;
+  return true;
+}
+
+void DETECT_snapshotDone() { snapReady = false; }
+
 // Captures one frame and converts it to a small grayscale image in `gray`.
 // Returns false when no frame is available. Sets `resized` when the image
 // size changed (then the background must be rebuilt).
@@ -37,13 +79,13 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
   if (!frame) return false;
   // Copy and release the frame at once, so decoding does not hold up the stream.
   bool ok = frame->format == PIXFORMAT_JPEG && ensure(jpeg, jpegSize, frame->len);
-  size_t length = frame->len;
-  if (ok) memcpy(jpeg, frame->buf, length);
+  jpegLength = ok ? frame->len : 0;
+  if (ok) memcpy(jpeg, frame->buf, jpegLength);
   CAM_Dispose(frame);
   if (!ok) return false;
 
   esp_jpeg_image_cfg_t cfg = {};
-  cfg.indata = jpeg; cfg.indata_size = length;
+  cfg.indata = jpeg; cfg.indata_size = jpegLength;
   cfg.out_format = JPEG_IMAGE_FORMAT_RGB888; cfg.out_scale = JPEG_IMAGE_SCALE_1_8;
   esp_jpeg_image_output_t info;
   if (esp_jpeg_get_image_info(&cfg, &info) != ESP_OK || !ensure(rgb, rgbSize, info.output_len)) return false;
@@ -69,7 +111,7 @@ static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0;
   int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
-  uint32_t startedAt = 0;
+  uint32_t startedAt = 0, lastSnap = 0, lastEmpty = 0;
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
     uint16_t width, height;
@@ -100,16 +142,22 @@ static void detectTask(void *) {
         active = true; startX = lastX = minX = maxX = x; quiet = 0; startedAt = millis();
         frames = 1; peakArea = area; endArea = 0;
         LOG_printf("Detect: motion starts at %d%%", x);
+        keep(0); keep(1);
       } else {
         // Follow slow light changes while nothing moves.
         for (size_t i = 0; i < pixels; ++i) background[i] += (gray[i] - background[i]) / 4;
+        if (millis() - lastEmpty >= SNAPSHOT_EMPTY_MS) {
+          keep(0);
+          if (publish(1, "empty lane")) lastEmpty = millis();
+        }
       }
       continue;
     }
     ++frames;
     if (motion) {
       lastX = x; quiet = 0; endArea = 0;
-      minX = min(minX, x); maxX = max(maxX, x); peakArea = max(peakArea, area);
+      minX = min(minX, x); maxX = max(maxX, x);
+      if (area > peakArea) { peakArea = area; keep(1); }
     } else {
       endArea = max(endArea, area);
       ++quiet;
@@ -119,13 +167,22 @@ static void detectTask(void *) {
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
       int edge = tunables[EDGE].value;
+      const char *result = "not a crossing";
       if (startX < edge && lastX > 100 - edge) {
-        LOG_printf("Detect: %d%% -> %d%%, car entering", startX, lastX);
+        result = "car entering";
         COUNTER_adjust(-1);
       } else if (startX > 100 - edge && lastX < edge) {
-        LOG_printf("Detect: %d%% -> %d%%, car leaving", startX, lastX);
+        result = "car leaving";
         COUNTER_adjust(1);
-      } else LOG_printf("Detect: %d%% -> %d%%, not a crossing", startX, lastX);
+      }
+      LOG_printf("Detect: %d%% -> %d%%, %s", startX, lastX, result);
+      if (!lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
+        char label[120];
+        snprintf(label, sizeof(label), "%d%% -> %d%%, %s; %lu ms, %d frames, area max %d%%, end %d%%",
+                 startX, lastX, result, (unsigned long)(millis() - startedAt), frames, peakArea, endArea);
+        keep(2);
+        if (publish(3, label)) lastSnap = millis();
+      }
     }
     if (active && millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value) {
       // Something changed for good (light, moved camera): adopt it as background.

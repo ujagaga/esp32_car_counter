@@ -147,6 +147,9 @@ def post_count():
         changes.update(log=body['log'][-8192:], status=status if isinstance(status, dict) else None,
                        log_at=now, want_log=0)
         device['want_log'] = 0
+        device['log_at'] = now
+        if isinstance(status, dict) and isinstance(status.get('uptime_s'), int):
+            database.add_log_lines(g.db, body['log'], status['uptime_s'], now)
     if body['rev'] == device['rev'] and device['pending'] is not None:
         changes['pending'] = None  # applied; drop it, it may hold a Wi-Fi password
     database.update_device(g.db, **changes)
@@ -154,9 +157,46 @@ def post_count():
     reply['rev'] = device['rev']
     if body['rev'] != device['rev'] and device['pending']:
         reply['settings'] = device['pending']
-    if device['want_log']:
+    # Also every 5 min, so log lines are collected for tuning (the device log holds only 4 KB).
+    if device['want_log'] or now - (device['log_at'] or 0) > 300:
         reply['send_log'] = True
     return jsonify(reply)
+
+
+SNAPSHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshots")
+
+
+@application.route('/api/snapshot', methods=['POST'])
+@csrf.exempt
+def post_snapshot():
+    """Device tuning snapshot (firmware v17): JPEG frames joined in the body, their byte sizes in
+    X-Sizes ("a,b,c") and the detection result in X-Label. Saved in snapshots/ for 14 days as
+    <UTC time>_<n>.jpg plus <UTC time>.txt with the label."""
+    auth = request.headers.get('Authorization', '')
+    if not hmac.compare_digest(auth.encode(), f"Bearer {appsettings.DEVICE_TOKEN}".encode()):
+        return jsonify(error="Forbidden"), 403
+    data = request.get_data()
+    try:
+        sizes = [int(size) for size in request.headers.get('X-Sizes', '').split(',')]
+    except ValueError:
+        sizes = []
+    if not 1 <= len(sizes) <= 3 or min(sizes) <= 0 or sum(sizes) != len(data) or len(data) > 2_000_000:
+        return jsonify(error="X-Sizes must list the JPEG sizes in the body"), 400
+    os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+    now = time.time()
+    for name in os.listdir(SNAPSHOT_DIR):
+        path = os.path.join(SNAPSHOT_DIR, name)
+        if os.path.getmtime(path) < now - 14 * 86400:
+            os.remove(path)
+    stamp = time.strftime("%Y-%m-%d_%H%M%S", time.gmtime(now))
+    offset = 0
+    for index, size in enumerate(sizes):
+        with open(os.path.join(SNAPSHOT_DIR, f"{stamp}_{index}.jpg"), "wb") as file:
+            file.write(data[offset:offset + size])
+        offset += size
+    with open(os.path.join(SNAPSHOT_DIR, f"{stamp}.txt"), "w") as file:
+        file.write(request.headers.get('X-Label', '')[:200] + "\n")
+    return jsonify(ok=True)
 
 
 # Device settings on the admin page: (key, label, minimum, maximum); booleans have range 0-1.

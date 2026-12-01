@@ -3,3 +3,4 @@ client_secret.json
 *.db
 __pycache__
 .venv
+snapshots/

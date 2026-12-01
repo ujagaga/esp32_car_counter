@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sqlite3
 import time
 
@@ -65,6 +66,13 @@ def setup_initial_db():
             )
         """)
         connection.execute("INSERT INTO device (id) VALUES (1) ON CONFLICT(id) DO NOTHING")
+        # Device log lines collected for tuning; `at` is Unix time (UTC) estimated from the uptime.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS log_lines (
+                at INTEGER NOT NULL,
+                line TEXT NOT NULL UNIQUE
+            )
+        """)
         connection.commit()
     finally:
         close_db(connection)
@@ -95,6 +103,15 @@ def update_device(connection, **fields):
     values = {name: json.dumps(value) if isinstance(value, dict) else value for name, value in fields.items()}
     connection.execute(f"UPDATE device SET {', '.join(f'{name} = ?' for name in values)} WHERE id = 1",
                        tuple(values.values()))
+    connection.commit()
+
+
+def add_log_lines(connection, log: str, uptime_s: int, now: int):
+    """Stores new "[<uptime s>] text" lines of a device log; keeps 30 days."""
+    for match in re.finditer(r'^\[(\d+)\] (.+)$', log, re.MULTILINE):
+        connection.execute("INSERT OR IGNORE INTO log_lines (at, line) VALUES (?, ?)",
+                           (now - uptime_s + int(match[1]), match[0]))
+    connection.execute("DELETE FROM log_lines WHERE at < ?", (now - 30 * 86400,))
     connection.commit()
 
 

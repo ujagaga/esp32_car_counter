@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-01, firmware v15)
+## Status (2026-12-01, firmware v17)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -71,6 +71,21 @@ Working on hardware, updated only over OTA (USB no longer connected):
   `~/Applications/3d-printer-server/settings.py`) with its own random secret
   key and device token; `client_secret.json` is that server's Google OAuth
   client (project `printer-server-507519`).
+
+- Log collection (2026-12-01, server only): the website asks the device for
+  its log whenever the last one is over 5 min old and stores new lines in
+  table `log_lines` (`at` = UTC estimated from uptime, 30 days kept). Read:
+  `ssh loopia`, then sqlite on
+  `~/parking.radinaradionica.com/public_html/cgi-bin/web_service/database.db`.
+  Camera set to 640x480 (detection 80x60) the same day. Traffic is around
+  08–10 and 16–18 local time; other passers-by are rare.
+- Tuning snapshots (v17): the detection task keeps the start, peak (largest
+  changed area) and end JPEG of a pass, at most one pass per
+  `SNAPSHOT_GAP_MS` (2 min), plus an empty-lane frame every hour. The
+  uploader POSTs them to `/api/snapshot` (upload URL with `/snapshot`;
+  headers `X-Sizes`, `X-Label`). Stored 14 days in `web_service/snapshots/`
+  as `<UTC>_<n>.jpg` + `<UTC>.txt` (label = result and stats); copy with
+  `scp loopia:...` to view.
 
 Next step: mounted; collect log lines from real passes, then tune detection
 (see below).
