@@ -124,6 +124,7 @@ String WIFIC_status() {
   if (mutex) xSemaphoreGive(mutex);
   doc["connected"] = WiFi.status() == WL_CONNECTED;
   doc["ip"] = WiFi.localIP().toString();
+  doc["rssi"] = WiFi.RSSI();
   doc["ap_ssid"] = WIFI_AP_SSID;
   doc["ap_ip"] = WiFi.softAPIP().toString();
   String result; serializeJson(doc, result); return result;

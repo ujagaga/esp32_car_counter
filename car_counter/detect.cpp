@@ -56,6 +56,7 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
 static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0;
+  int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
   uint32_t startedAt = 0;
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
@@ -79,10 +80,12 @@ static void detectTask(void *) {
       }
     bool motion = changed * 100 >= (uint32_t)(height - top) * width * DETECT_MIN_AREA;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
+    int area = changed * 100 / ((uint32_t)(height - top) * width);
 
     if (!active) {
       if (motion) {
-        active = true; startX = lastX = x; quiet = 0; startedAt = millis();
+        active = true; startX = lastX = minX = maxX = x; quiet = 0; startedAt = millis();
+        frames = 1; peakArea = area; endArea = 0;
         LOG_printf("Detect: motion starts at %d%%", x);
       } else {
         // Follow slow light changes while nothing moves.
@@ -90,9 +93,18 @@ static void detectTask(void *) {
       }
       continue;
     }
-    if (motion) { lastX = x; quiet = 0; }
-    else if (++quiet >= DETECT_END_FRAMES) {
+    ++frames;
+    if (motion) {
+      lastX = x; quiet = 0; endArea = 0;
+      minX = min(minX, x); maxX = max(maxX, x); peakArea = max(peakArea, area);
+    } else {
+      endArea = max(endArea, area);
+      ++quiet;
+    }
+    if (!motion && quiet >= DETECT_END_FRAMES) {
       active = false;
+      LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
+                 (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
       int edge = DETECT_EDGE;
       if (startX < edge && lastX > 100 - edge) {
         LOG_printf("Detect: %d%% -> %d%%, car entering", startX, lastX);

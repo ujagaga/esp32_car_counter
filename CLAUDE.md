@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-11-30, firmware v13)
+## Status (2026-12-01, firmware v14)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -19,8 +19,14 @@ Working on hardware, updated only over OTA (USB no longer connected):
   Time comes from the NTP sync already started on Wi-Fi connect for OTA. The
   last reset day is saved in NVS, so a reset missed while off or offline
   happens once time is available again. NVS wear is not a concern (estimated
-  centuries even at 100 passes a day). The settings page header shows the
-  device UTC clock ("not set" before NTP) from `/api/info` (v10).
+  centuries even at 100 passes a day). The Wi-Fi section of `/settings` shows
+  the device UTC clock ("not set" before NTP) from `/api/info` (v14; it was
+  in the page title from v10, easy to miss).
+- Wi-Fi at the mounting spot is slow (2026-12-01: ping avg ~100 ms, peaks
+  ~550 ms) and sometimes cuts TLS (OTA "SSL - The connection indicated an
+  EOF"; the retry works). `/settings` shows station RSSI (v14). The page
+  waits 5 s for `/api/info` and shows "Device offline" only after 3 failures
+  in a row (v14); before, one reply over 2 s showed it.
 - A failed GitHub request logs the TLS error, largest free internal heap
   block and Unix time (v11), to diagnose OTA "status -1" failures.
 - Wi-Fi mode "Station only" (v10): setup AP off while the station is
@@ -62,6 +68,11 @@ Next step: mounted; collect log lines from real passes, then tune detection
   hand-wired pins) and AI-Thinker ESP32-CAM (classic ESP32, no USB, weak
   antenna, no headroom for ML).
 - **Camera:** OV5640, Freenove / ESP32-S3-EYE pin map (confirmed working).
+  On 2026-12-01 the user swapped in an OV2640 (keeping the OV5640 for
+  another project); esp32-camera detects either. The OV2640 has less
+  dynamic range: with bright sky in the top half the wall comes out dark,
+  so raise AE level in camera settings. `/api/info` and the settings header
+  show the sensor model (v14).
   GPIO 13 is the camera pixel clock: never use it for anything else (the user
   first wired the LEDs there).
 - **Framework:** Arduino (arduino-cli), not ESP-IDF. Ported from the user's
@@ -100,7 +111,15 @@ Next step: mounted; collect log lines from real passes, then tune detection
   `DETECT_EDGE` % and end in the right one → entering (−1); the reverse →
   leaving (+1); otherwise logged as "not a crossing".
 - Every event is in the device log (`/settings` page or `/api/logs`), e.g.
-  `Detect: 12% -> 85%, car entering`.
+  `Detect: 12% -> 85%, car entering`. Since v14 each end is preceded by
+  `Detect: <ms> ms, <n> frames, x <min>-<max>%, area max <a>%, end <e>%`
+  (area = % of checked pixels changed; end = largest area in the closing
+  quiet frames).
+- 2026-12-01: an entering car was missed (`12% -> 32%, not a crossing`,
+  ~3 s). Empty-lane wall median gray is 113, so a gray/silver car body
+  (about 83–143) is under `DETECT_PIXEL_DIFF` and the pass may end early.
+  Unconfirmed; the v14 stats line should show it. If confirmed: lower
+  `DETECT_PIXEL_DIFF` (~18) and raise `DETECT_END_FRAMES` (~8).
 - Tunables in `car_counter/config.h` (compile-time, need a release):
   `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
   checked rows), `DETECT_EDGE` 35,

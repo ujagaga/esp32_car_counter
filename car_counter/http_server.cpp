@@ -94,6 +94,9 @@ static esp_err_t infoHandler(httpd_req_t *req) {
   doc["ota_found_version"] = HTTPC_foundVersion();
   doc["ota_status"] = HTTPC_updateStatus();
   doc["free_heap"] = ESP.getFreeHeap();
+  sensor_t *sensor = CAM_isInitialized() ? esp_camera_sensor_get() : nullptr;
+  camera_sensor_info_t *model = sensor ? esp_camera_sensor_get_info(&sensor->id) : nullptr;
+  doc["sensor"] = model ? model->name : "none";
   time_t now = time(nullptr);
   char clock[24] = "not set";
   if (now >= 1704067200) strftime(clock, sizeof(clock), "%Y-%m-%d %H:%M:%S", gmtime(&now));

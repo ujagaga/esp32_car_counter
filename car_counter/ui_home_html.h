@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:13px}#free{fon
 <details><summary>Camera settings</summary><fieldset id="camera-fields" disabled>
 <div id="camera-settings"></div><button id="save-camera">Save camera settings</button></fieldset>
 <p>Changes apply immediately. Save to keep them after restart. Lower JPEG quality numbers give better image quality and larger frames.</p></details>
-<section><h2>Wi-Fi</h2><p id="wifi-status"></p>
+<section><h2>Wi-Fi</h2><p id="wifi-status"></p><p id="clock"></p>
 <form id="wifi-form"><label>Mode <select id="wifi-mode"><option value="station">Station + setup AP</option><option value="station_only">Station only (setup AP after 5 min offline)</option><option value="ap">Access point only</option></select></label>
 <label>SSID <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
 <label>Password <input id="wifi-pass" type="password" maxlength="63" autocomplete="new-password"></label>
@@ -148,7 +148,7 @@ $('toggle-stream').onclick=()=>{
 };
 $('preview').onerror=()=>{stopPreview();message('Preview stopped. Retry after the camera or firmware update is ready.');};
 $('save-camera').onclick=async()=>{try{message(await request('/api/camera/save',{method:'POST'}));}catch(e){message(e.message);}};
-const firmware={phase:'idle',found:0,version:null,started:null,offline:false,installing:false,posting:false,reloading:false};
+const firmware={failures:0,phase:'idle',found:0,version:null,started:null,offline:false,installing:false,posting:false,reloading:false};
 function renderFirmwareStatus(){
   const labels={idle:'',waiting:'Waiting for network time…',checking:'Checking firmware…',installing:'Installing firmware; the device will restart…',up_to_date:'Firmware is up to date.',invalid:'The discovered version is marked invalid; update skipped.',retry:'Update attempt failed; automatic retry in about a minute. See device log.',failed:'Firmware update failed. See device log.',time_unavailable:'Network time unavailable; firmware check stopped.'};
   const elapsed=firmware.started===null?'':' · '+Math.floor((Date.now()-firmware.started)/1000)+'s elapsed';
@@ -162,7 +162,7 @@ async function checkFirmwareStatus(){
   if(firmware.reloading)return;
   try{
     // Independent of logs/camera requests, with a short timeout during reboot.
-    const response=await fetch('/api/info',{cache:'no-store',signal:AbortSignal.timeout(2000)});
+    const response=await fetch('/api/info',{cache:'no-store',signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw new Error('HTTP '+response.status);
     const info=await response.json();
     if(!Number.isInteger(info.version))throw new Error('Invalid firmware status');
@@ -173,6 +173,7 @@ async function checkFirmwareStatus(){
       location.reload();return;
     }
     firmware.version=info.version;
+    firmware.failures=0;
     firmware.offline=false;
     firmware.found=info.ota_found_version||firmware.found;
     firmware.phase=info.ota_status||'idle';
@@ -181,11 +182,15 @@ async function checkFirmwareStatus(){
     const active=!!(info.ota_busy||info.ota_pending);
     if(active&&firmware.started===null)firmware.started=Date.now();
     $('check-ota').disabled=active||firmware.posting;
-    $('info').textContent='V'+info.version+(info.invalid_version?' — invalid target V'+info.invalid_version:'')+' · UTC '+info.time;
+    $('info').textContent='V'+info.version+(info.invalid_version?' — invalid target V'+info.invalid_version:'')+' · '+info.sensor;
+    $('clock').textContent='Device clock: '+(info.time==='not set'?'not set (waiting for network time)':info.time+' UTC');
   }catch(e){
-    firmware.offline=true;
-    if(firmware.started===null)firmware.started=Date.now();
-    $('check-ota').disabled=true;
+    // A slow Wi-Fi link can delay one reply; report offline only after 3 failures in a row.
+    if(++firmware.failures>=3){
+      firmware.offline=true;
+      if(firmware.started===null)firmware.started=Date.now();
+      $('check-ota').disabled=true;
+    }
   }finally{
     if(!firmware.reloading){renderFirmwareStatus();setTimeout(checkFirmwareStatus,firmware.offline?5000:1000);}
   }
@@ -203,7 +208,7 @@ $('wifi-form').onsubmit=async event=>{
   try{message(await request('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:$('wifi-mode').value,ssid:$('wifi-ssid').value,password:$('wifi-pass').value})}));$('wifi-pass').value='';}
   catch(e){message(e.message);}
 };
-function showWifi(state){$('wifi-status').textContent=(state.connected?'Connected at '+state.ip:'Setup AP '+state.ap_ssid+' at '+state.ap_ip);}
+function showWifi(state){$('wifi-status').textContent=(state.connected?'Connected at '+state.ip+' · signal '+state.rssi+' dBm ('+(state.rssi>=-67?'good':state.rssi>=-75?'fair':'weak')+')':'Setup AP '+state.ap_ssid+' at '+state.ap_ip);}
 async function loadWifi(){try{const state=JSON.parse(await request('/api/wifi'));
   $('wifi-mode').value=state.mode;$('wifi-ssid').value=state.ssid;
   showWifi(state);
