@@ -4,6 +4,7 @@
 #include "http_client.h"
 #include "http_server.h"
 #include "logger.h"
+#include "remote.h"
 #include "uploader.h"
 #include "wifi_connection.h"
 
@@ -16,6 +17,7 @@ void setup() {
   DETECT_init();
   HTTPC_init();
   UPLOAD_init();
+  REMOTE_init();
   WIFIC_init();
   HTTPSRV_init();
 }
@@ -24,5 +26,6 @@ void loop() {
   HTTPC_process();
   COUNTER_process();
   UPLOAD_process();
+  REMOTE_process();
   delay(50);
 }

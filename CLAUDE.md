@@ -41,6 +41,18 @@ Working on hardware, updated only over OTA (USB no longer connected):
   `{"free": n}` to `/api/count` with `Authorization: Bearer <DEVICE_TOKEN>`
   on each change.
   Secrets (`appsettings.py`, `client_secret.json`, `*.db`) are git-ignored.
+- Remote settings (v15, `remote.cpp`, website `/device`, admin only): the
+  count upload carries the settings revision the device applied, its
+  settings when they changed, and log + status when the admin asked. The
+  reply carries changed settings (count, capacity, LED colors, camera,
+  detection tunables, Wi-Fi, upload URL/token). Detection tunables moved to
+  NVS (`detect` namespace; `config.h` values are defaults). Wi-Fi/upload
+  changes from the website are trial-only: the previous values are saved in
+  NVS (`remote`/`fallback`) and restored if no upload works with the new ones
+  within `REMOTE_TRIAL_MS` (10 min); a Wi-Fi change needs a reconnect before
+  an upload counts. Added because the local page became unreachable after
+  moving the device to the `Stan334_Plus` router (2026-12-01; cause unknown,
+  even via the setup AP), while uploads still worked.
 - OTA check also runs every `OTA_CHECK_INTERVAL_MS` (10 min) while
   connected (v13). Those periodic checks are quiet: they log only failures
   and a newer version, because the device log holds only 4 KB.
@@ -122,7 +134,8 @@ Next step: mounted; collect log lines from real passes, then tune detection
   (about 83–143) is under `DETECT_PIXEL_DIFF` and the pass may end early.
   Unconfirmed; the v14 stats line should show it. If confirmed: lower
   `DETECT_PIXEL_DIFF` (~18) and raise `DETECT_END_FRAMES` (~8).
-- Tunables in `car_counter/config.h` (compile-time, need a release):
+- Tunables: defaults in `car_counter/config.h`; since v15 set on the
+  website `/device` page and saved in NVS (no release needed):
   `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
   checked rows), `DETECT_EDGE` 35,
   `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000.

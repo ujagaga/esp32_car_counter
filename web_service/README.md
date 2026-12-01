@@ -28,6 +28,19 @@ Returns `{"free": 3, "updated_at": <unix time>}`; 403 for a wrong token, 400
 for a body that is not `{"free": <integer 0-999>}`. The update time is when
 the server received the value.
 
+From firmware v15 the body also has `"rev"` (the settings revision the device
+has applied), `"settings"` (its current settings, only when they changed) and,
+when asked, `"log"` and `"status"`. The reply then adds `"rev"`, `"settings"`
+(changed fields to apply, while the device is behind) and `"send_log": true`
+(an admin pressed **Request log**).
+
+Admins change device settings at `/device` (count, LEDs, camera, detection,
+Wi-Fi, upload URL/token) and read the device log there. A saved change gets the
+next revision; the device applies it after its next upload (within 3 min) and
+the server then drops it, since it may hold a Wi-Fi password. The device undoes
+Wi-Fi or upload changes if no upload works with them for 10 minutes. Changing
+the upload token there only makes sense together with `DEVICE_TOKEN`.
+
 Signed-in users' pages read `GET /api/count` (same JSON plus the server's
 `now`) every 10 seconds and show the time in the browser's time zone. The
 device uploads at least every 3 minutes, so a dot before the time pulses green

@@ -116,6 +116,12 @@ void WIFIC_process() {
   bool wantAP = !onlyStation || (!connected && millis() - lostAt >= WIFI_AP_FALLBACK_MS);
   if (!waiting && wantAP != apOn) setAP(wantAP);
 }
+void WIFIC_credentials(String &mode, String &ssid, String &password) {
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  mode = stationOnly ? "station_only" : stationEnabled ? "station" : "ap";
+  ssid = stationSSID; password = stationPassword;
+  xSemaphoreGive(mutex);
+}
 String WIFIC_scan() {
   int count = WiFi.scanNetworks(false, true);
   if (count < 0) return "";

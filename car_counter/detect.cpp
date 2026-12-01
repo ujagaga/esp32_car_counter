@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <jpeg_decoder.h>
+#include <Preferences.h>
 #include "camera.h"
 #include "config.h"
 #include "counter.h"
@@ -8,6 +9,17 @@
 
 static uint8_t *jpeg = nullptr, *rgb = nullptr, *gray = nullptr, *background = nullptr;
 static size_t jpegSize = 0, rgbSize = 0, pixels = 0;
+
+struct Tunable { const char *name; int minimum, maximum; volatile int value; };
+static Tunable tunables[] = {
+  {"pixel_diff", 1, 255, DETECT_PIXEL_DIFF},
+  {"top", 0, 95, DETECT_TOP},
+  {"min_area", 1, 100, DETECT_MIN_AREA},
+  {"edge", 5, 50, DETECT_EDGE},
+  {"end_frames", 1, 100, DETECT_END_FRAMES},
+  {"timeout_ms", 1000, 120000, DETECT_TIMEOUT_MS},
+};
+enum { PIXEL_DIFF, TOP, MIN_AREA, EDGE, END_FRAMES, TIMEOUT_MS };
 
 static bool ensure(uint8_t *&buffer, size_t &size, size_t needed) {
   if (needed <= size) return true;
@@ -71,14 +83,15 @@ static void detectTask(void *) {
     }
 
     // Count changed pixels below DETECT_TOP and their mean column (0-100% of the width).
-    uint16_t top = height * DETECT_TOP / 100;
+    int pixelDiff = tunables[PIXEL_DIFF].value;
+    uint16_t top = height * tunables[TOP].value / 100;
     uint32_t changed = 0, sumX = 0;
     for (uint16_t y = top; y < height; ++y)
       for (uint16_t x = 0; x < width; ++x) {
         size_t i = (size_t)y * width + x;
-        if (abs(gray[i] - background[i]) > DETECT_PIXEL_DIFF) { ++changed; sumX += x; }
+        if (abs(gray[i] - background[i]) > pixelDiff) { ++changed; sumX += x; }
       }
-    bool motion = changed * 100 >= (uint32_t)(height - top) * width * DETECT_MIN_AREA;
+    bool motion = changed * 100 >= (uint32_t)(height - top) * width * tunables[MIN_AREA].value;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
     int area = changed * 100 / ((uint32_t)(height - top) * width);
 
@@ -101,11 +114,11 @@ static void detectTask(void *) {
       endArea = max(endArea, area);
       ++quiet;
     }
-    if (!motion && quiet >= DETECT_END_FRAMES) {
+    if (!motion && quiet >= tunables[END_FRAMES].value) {
       active = false;
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
-      int edge = DETECT_EDGE;
+      int edge = tunables[EDGE].value;
       if (startX < edge && lastX > 100 - edge) {
         LOG_printf("Detect: %d%% -> %d%%, car entering", startX, lastX);
         COUNTER_adjust(-1);
@@ -114,7 +127,7 @@ static void detectTask(void *) {
         COUNTER_adjust(1);
       } else LOG_printf("Detect: %d%% -> %d%%, not a crossing", startX, lastX);
     }
-    if (active && millis() - startedAt > DETECT_TIMEOUT_MS) {
+    if (active && millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value) {
       // Something changed for good (light, moved camera): adopt it as background.
       active = false;
       memcpy(background, gray, pixels);
@@ -123,6 +136,32 @@ static void detectTask(void *) {
   }
 }
 
+void DETECT_report(JsonObject out) {
+  for (const Tunable &t : tunables) out[t.name] = t.value;
+}
+
+bool DETECT_set(const char *name, int value) {
+  for (Tunable &t : tunables) {
+    if (strcmp(name, t.name)) continue;
+    bool ok = value >= t.minimum && value <= t.maximum;
+    if (ok) {
+      t.value = value;
+      Preferences prefs;
+      ok = prefs.begin("detect", false) && prefs.putInt(t.name, value) == sizeof(int);
+      prefs.end();
+    }
+    LOG_printf("Detect %s=%d: %s", name, value, ok ? "OK" : "ERR");
+    return ok;
+  }
+  LOG_printf("ERR unknown detect setting %s", name);
+  return false;
+}
+
 void DETECT_init() {
+  Preferences prefs;
+  if (prefs.begin("detect", true)) {
+    for (Tunable &t : tunables) t.value = constrain(prefs.getInt(t.name, t.value), t.minimum, t.maximum);
+    prefs.end();
+  }
   xTaskCreate(detectTask, "detect", 8192, nullptr, 2, nullptr);
 }

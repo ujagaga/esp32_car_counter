@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import time
@@ -45,6 +46,25 @@ def setup_initial_db():
                 updated_at INTEGER NOT NULL
             )
         """)
+        # Single row: device settings. `rev` counts admin changes; `pending` holds the
+        # changed fields of `rev` until the device reports it has applied them (it may
+        # hold a Wi-Fi password, so it is cleared then). `reported` is what the device
+        # last said it uses; `log`/`status` are sent when `want_log` asks for them.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS device (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                rev INTEGER NOT NULL DEFAULT 0,
+                pending TEXT,
+                device_rev INTEGER,
+                reported TEXT,
+                reported_at INTEGER,
+                want_log INTEGER NOT NULL DEFAULT 0,
+                log TEXT,
+                status TEXT,
+                log_at INTEGER
+            )
+        """)
+        connection.execute("INSERT INTO device (id) VALUES (1) ON CONFLICT(id) DO NOTHING")
         connection.commit()
     finally:
         close_db(connection)
@@ -60,6 +80,21 @@ def set_count(connection, free: int):
         "INSERT INTO count (id, free, updated_at) VALUES (1, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET free = excluded.free, updated_at = excluded.updated_at",
         (free, int(time.time())))
+    connection.commit()
+
+
+def get_device(connection):
+    device = dict(connection.execute("SELECT * FROM device WHERE id = 1").fetchone())
+    for name in ("pending", "reported", "status"):
+        device[name] = json.loads(device[name]) if device[name] else None
+    return device
+
+
+def update_device(connection, **fields):
+    """Columns to set; dict values of pending/reported/status are stored as JSON."""
+    values = {name: json.dumps(value) if isinstance(value, dict) else value for name, value in fields.items()}
+    connection.execute(f"UPDATE device SET {', '.join(f'{name} = ?' for name in values)} WHERE id = 1",
+                       tuple(values.values()))
     connection.commit()
 
 

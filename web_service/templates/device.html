@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% macro number(name, label, value, low, high) %}
+<label>{{ label }} <input name="{{ name }}" type="number" min="{{ low }}" max="{{ high }}" value="{{ value }}" required></label>
+{% endmacro %}
+{% block content %}
+<h2>Device</h2>
+{% if device.pending is not none %}
+<p class="notice">Waiting for the device to apply change {{ device.rev }} (it is at {{ device.device_rev if device.device_rev is not none else 'unknown' }}).</p>
+{% endif %}
+{% if not device.reported %}
+<p>The device has not reported its settings yet. That needs firmware v15 or later and one upload.</p>
+{% else %}
+<p class="hint">Values the device reported {{ when(device.reported_at) }}{% if device.pending %}, with your unapplied changes{% endif %}.
+Changes reach the device with its next upload, within 3 minutes.</p>
+<form method="post" action="{{ url_for('device_post') }}" class="settings">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="free_shown" value="{{ count.free if count.free is not none else 0 }}">
+
+<details open><summary>Count and LEDs</summary>
+{{ number("free", "Free spaces now", count.free if count.free is not none else 0, 0, 99) }}
+{{ number("capacity", "Number of spaces (saving a change resets the count)", shown.capacity, 1, 99) }}
+{% for label in ["More than 2 free", "2 or 1 free", "Full"] %}
+<label>LED: {{ label }} <input name="color{{ loop.index0 }}" type="color" value="#{{ '%06x' % shown.colors[loop.index0] }}"></label>
+{% endfor %}
+</details>
+
+<details><summary>Camera</summary>
+{% if not shown.camera %}<p>The camera was not running when the device reported.</p>{% endif %}
+{% for key, label, low, high in camera_fields if key in shown.camera %}
+{% if key == "framesize" %}
+<label>{{ label }} <select name="camera.framesize">{% for size in frame_sizes %}<option value="{{ loop.index0 }}"{% if loop.index0 == shown.camera.framesize %} selected{% endif %}>{{ size }}</option>{% endfor %}</select></label>
+{% elif (low, high) == (0, 1) %}
+<label class="check"><input name="camera.{{ key }}" type="checkbox"{% if shown.camera[key] %} checked{% endif %}> {{ label }}</label>
+{% else %}{{ number("camera." ~ key, label, shown.camera[key], low, high) }}{% endif %}
+{% endfor %}
+</details>
+
+<details><summary>Detection</summary>
+{% for key, label, low, high in detect_fields %}{{ number("detect." ~ key, label, shown.detect[key], low, high) }}{% endfor %}
+</details>
+
+<details><summary>Wi-Fi and upload</summary>
+<p class="hint">If no upload works with new values for 10 minutes, the device goes back to the previous ones.</p>
+<label>Wi-Fi mode <select name="wifi.mode">{% for value, label in wifi_modes.items() %}<option value="{{ value }}"{% if value == shown.wifi.mode %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Wi-Fi SSID <input name="wifi.ssid" maxlength="32" value="{{ shown.wifi.ssid }}" autocomplete="off"></label>
+<label>Wi-Fi password <input name="wifi.password" type="password" maxlength="63" placeholder="unchanged" autocomplete="new-password"></label>
+<label>Upload URL <input name="upload.url" maxlength="200" value="{{ shown.upload.url }}"></label>
+<label>Upload token <input name="upload.token" type="password" maxlength="100" placeholder="unchanged" autocomplete="new-password"></label>
+</details>
+<button>Save</button>
+</form>
+{% endif %}
+
+<h2>Log</h2>
+<form method="post" action="{{ url_for('device_post') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button name="action" value="request_log"{% if device.want_log %} disabled{% endif %}>{{ 'Log requested…' if device.want_log else 'Request log' }}</button>
+</form>
+{% if device.log_at %}
+<p class="hint">Received {{ when(device.log_at) }}</p>
+{% if device.status %}<dl class="status">{% for key, value in device.status.items() %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>{% endif %}
+<pre>{{ device.log }}</pre>
+{% endif %}
+{% endblock %}

@@ -7,3 +7,4 @@ void UPLOAD_process();  // call from loop()
 // Saves the website URL; an empty token keeps the saved one. An empty URL disables uploads.
 bool UPLOAD_configure(const String &url, const String &token);
 String UPLOAD_status();
+void UPLOAD_credentials(String &url, String &token);

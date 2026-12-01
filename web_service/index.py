@@ -5,6 +5,7 @@ to approved Google users. pip install flask flask-wtf requests
 """
 
 import hmac
+import json
 import logging
 import os
 import sys
@@ -121,7 +122,9 @@ def get_count():
 @application.route('/api/count', methods=['POST'])
 @csrf.exempt
 def post_count():
-    """Device upload: Authorization: Bearer <DEVICE_TOKEN>, JSON body {"free": <int>}."""
+    """Device upload: Authorization: Bearer <DEVICE_TOKEN>, JSON body {"free": <int>} plus, from
+    firmware v15, "rev" (settings revision applied), "settings" (when they changed) and
+    "log"/"status" (when asked). The reply carries settings to apply and a log request."""
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), f"Bearer {appsettings.DEVICE_TOKEN}".encode()):
         return jsonify(error="Forbidden"), 403
@@ -130,7 +133,153 @@ def post_count():
     if not isinstance(free, int) or isinstance(free, bool) or not 0 <= free <= 999:
         return jsonify(error='Expected JSON {"free": <integer 0-999>}'), 400
     database.set_count(g.db, free)
-    return jsonify(database.get_count(g.db))
+    reply = database.get_count(g.db)
+    if not isinstance(body.get('rev'), int) or isinstance(body['rev'], bool):  # older firmware
+        return jsonify(reply)
+
+    device = database.get_device(g.db)
+    now = int(time.time())
+    changes = {"device_rev": body['rev']}
+    if isinstance(body.get('settings'), dict):
+        changes.update(reported=body['settings'], reported_at=now)
+    if isinstance(body.get('log'), str):
+        status = body.get('status')
+        changes.update(log=body['log'][-8192:], status=status if isinstance(status, dict) else None,
+                       log_at=now, want_log=0)
+        device['want_log'] = 0
+    if body['rev'] == device['rev'] and device['pending'] is not None:
+        changes['pending'] = None  # applied; drop it, it may hold a Wi-Fi password
+    database.update_device(g.db, **changes)
+
+    reply['rev'] = device['rev']
+    if body['rev'] != device['rev'] and device['pending']:
+        reply['settings'] = device['pending']
+    if device['want_log']:
+        reply['send_log'] = True
+    return jsonify(reply)
+
+
+# Device settings on the admin page: (key, label, minimum, maximum); booleans have range 0-1.
+CAMERA_FIELDS = [
+    ("framesize", "Frame size", 0, 15), ("quality", "JPEG quality (lower is better)", 4, 63),
+    ("ae_level", "AE level", -2, 2), ("brightness", "Brightness", -2, 2), ("contrast", "Contrast", -2, 2),
+    ("saturation", "Saturation", -2, 2), ("aec", "Auto exposure", 0, 1), ("aec2", "AEC DSP", 0, 1),
+    ("aec_value", "Exposure (manual)", 0, 1200), ("agc", "Auto gain", 0, 1), ("agc_gain", "Gain (manual)", 0, 30),
+    ("gainceiling", "Gain ceiling", 0, 6), ("awb", "Auto white balance", 0, 1), ("awb_gain", "AWB gain", 0, 1),
+    ("wb_mode", "White balance mode", 0, 4), ("hmirror", "Mirror", 0, 1), ("vflip", "Flip", 0, 1),
+    ("special_effect", "Special effect", 0, 6), ("colorbar", "Color bar", 0, 1), ("dcw", "Downsize (DCW)", 0, 1),
+    ("bpc", "Black pixel correction", 0, 1), ("wpc", "White pixel correction", 0, 1),
+    ("raw_gma", "Gamma", 0, 1), ("lenc", "Lens correction", 0, 1),
+]
+FRAME_SIZES = ["96x96", "160x120", "128x128", "176x144", "240x176", "240x240", "320x240", "320x320",
+               "400x296", "480x320", "640x480", "800x600", "1024x768", "1280x720", "1280x1024", "1600x1200"]
+DETECT_FIELDS = [
+    ("pixel_diff", "Pixel change threshold (gray levels)", 1, 255),
+    ("top", "Ignore rows above (% of height)", 0, 95),
+    ("min_area", "Changed area for motion (%)", 1, 100),
+    ("edge", "Start/end edge (% of width)", 5, 50),
+    ("end_frames", "Quiet frames that end a pass", 1, 100),
+    ("timeout_ms", "Motion timeout (ms)", 1000, 120000),
+]
+WIFI_MODES = {"station": "Station + setup AP", "station_only": "Station only (setup AP after 5 min offline)",
+              "ap": "Access point only"}
+
+
+def admin_user():
+    user = current_user()
+    return user if user and user["authorized"] > 1 else None
+
+
+def form_changes(form, reported, free):
+    """Changed settings from the device form, as the device expects them; raises ValueError."""
+    def number(name, minimum, maximum):
+        value = int(form.get(name, ''))
+        if not minimum <= value <= maximum:
+            raise ValueError(f"{name} must be {minimum}-{maximum}")
+        return value
+
+    wanted = {
+        "capacity": number("capacity", 1, 99),
+        "colors": [int(form.get(f"color{i}", '')[1:], 16) for i in range(3)],
+        "camera": {key: (1 if f"camera.{key}" in form else 0) if (low, high) == (0, 1)
+                   else number(f"camera.{key}", low, high)
+                   for key, _, low, high in CAMERA_FIELDS if key in reported.get("camera", {})},
+        "detect": {key: number(f"detect.{key}", low, high) for key, _, low, high in DETECT_FIELDS},
+        "wifi": {"mode": form.get("wifi.mode"), "ssid": form.get("wifi.ssid", '')},
+        "upload": {"url": form.get("upload.url", '').strip()},
+    }
+    if wanted["wifi"]["mode"] not in WIFI_MODES or len(wanted["wifi"]["ssid"]) > 32:
+        raise ValueError("Invalid Wi-Fi mode or SSID")
+    url = wanted["upload"]["url"]
+    if len(url) > 200 or (url and not url.startswith("https://")):
+        raise ValueError("Upload URL must start with https:// (or be empty to disable)")
+
+    changes = {}
+    for key, value in wanted.items():
+        if isinstance(value, dict):
+            changed = {name: item for name, item in value.items() if reported.get(key, {}).get(name) != item}
+            if changed:
+                changes[key] = changed
+        elif reported.get(key) != value:
+            changes[key] = value
+    # Secrets are never reported back: an empty field keeps the current one.
+    if form.get("wifi.password"):
+        if not 8 <= len(form["wifi.password"]) <= 63:
+            raise ValueError("Wi-Fi password must be 8-63 characters")
+        changes.setdefault("wifi", {})["password"] = form["wifi.password"]
+    if form.get("upload.token"):
+        changes.setdefault("upload", {})["token"] = form["upload.token"][:100]
+    # Compared with the count shown on the page, so cars counted meanwhile are kept.
+    if number("free", 0, 99) != free:
+        changes["free"] = number("free", 0, 99)
+    return changes
+
+
+@application.route('/device', methods=['GET'])
+def device_page():
+    user = admin_user()
+    if not user:
+        return redirect(safe_url_for('index'))
+    device = database.get_device(g.db)
+    # The form shows the device's values with not yet applied changes on top.
+    shown = json.loads(json.dumps(device["reported"] or {}))
+    for key, value in (device["pending"] or {}).items():
+        if isinstance(value, dict):
+            shown.setdefault(key, {}).update({name: item for name, item in value.items()
+                                              if name not in ("password", "token")})
+        elif key != "free":
+            shown[key] = value
+    return render('device.html', user=user, device=device, shown=shown, count=database.get_count(g.db) or {},
+                  camera_fields=CAMERA_FIELDS, frame_sizes=FRAME_SIZES, detect_fields=DETECT_FIELDS,
+                  wifi_modes=WIFI_MODES, when=lambda ts: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(ts)))
+
+
+@application.route('/device', methods=['POST'])
+def device_post():
+    if not admin_user():
+        return redirect(safe_url_for('index'))
+    device = database.get_device(g.db)
+    if request.form.get('action') == 'request_log':
+        database.update_device(g.db, want_log=1)
+        flash("Log requested; it arrives after the device's next upload (within 3 min).")
+    elif device["reported"]:
+        try:
+            changes = form_changes(request.form, device["reported"], int(request.form.get("free_shown", '')))
+        except ValueError as error:
+            flash(f"Not saved: {error}")
+            return redirect(safe_url_for('device_page'))
+        if not changes and not device["pending"]:
+            flash("No changes.")
+        else:
+            # Unapplied earlier changes are part of the form values, except secrets.
+            for section, secret in (("wifi", "password"), ("upload", "token")):
+                old = (device["pending"] or {}).get(section, {}).get(secret)
+                if old and secret not in changes.get(section, {}):
+                    changes.setdefault(section, {})[secret] = old
+            database.update_device(g.db, rev=device["rev"] + 1, pending=changes)
+            flash("Saved. The device applies it after its next upload (within 3 min). New Wi-Fi or upload "
+                  "settings are undone on the device if no upload works with them for 10 min.")
+    return redirect(safe_url_for('device_page'))
 
 
 @application.route('/login')

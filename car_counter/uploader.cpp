@@ -10,6 +10,7 @@
 #include "counter.h"
 #include "http_client.h"
 #include "logger.h"
+#include "remote.h"
 #include "uploader.h"
 
 // Root certificate bundle supplied by the installed ESP32 Arduino core.
@@ -54,6 +55,12 @@ bool UPLOAD_configure(const String &newUrl, const String &newToken) {
   return ok;
 }
 
+void UPLOAD_credentials(String &currentUrl, String &currentToken) {
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  currentUrl = url; currentToken = token;
+  xSemaphoreGive(mutex);
+}
+
 String UPLOAD_status() {
   JsonDocument doc;
   xSemaphoreTake(mutex, portMAX_DELAY);
@@ -75,7 +82,7 @@ void UPLOAD_process() {
   if (target.isEmpty() || auth.isEmpty()) return;
 
   int free = COUNTER_free();
-  uint32_t wait = failed ? UPLOAD_RETRY_MS : free != sent ? 0 : UPLOAD_INTERVAL_MS;
+  uint32_t wait = failed ? UPLOAD_RETRY_MS : free != sent || REMOTE_wantsUpload() ? 0 : UPLOAD_INTERVAL_MS;
   if (tried && millis() - lastTry < wait) return;
   tried = true; lastTry = millis();
 
@@ -85,11 +92,18 @@ void UPLOAD_process() {
   HTTPClient http;
   http.setConnectTimeout(10000);
   http.setTimeout(15000);
+  JsonDocument doc;
+  doc["free"] = free;
+  REMOTE_fillUpload(doc);
+  String body, response;
+  serializeJson(doc, body);
+  doc.clear();
   int status = -1;
   if (http.begin(client, target)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Authorization", "Bearer " + auth);
-    status = http.POST("{\"free\":" + String(free) + "}");
+    status = http.POST(body);
+    if (status == 200) response = http.getString();
     http.end();
   }
   bool ok = status == 200;
@@ -104,4 +118,6 @@ void UPLOAD_process() {
   failed = !ok;
   if (ok) { sent = free; lastOk = millis(); }
   xSemaphoreGive(mutex);
+  // After the state update: applying settings may call UPLOAD_configure.
+  if (ok) REMOTE_uploaded(response);
 }
