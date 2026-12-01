@@ -189,6 +189,13 @@ static void detectTask(void *) {
       active = false;
       memcpy(background, gray, pixels);
       LOG_append("Detect: motion too long; background reset");
+      if (!lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
+        char label[120];
+        snprintf(label, sizeof(label), "motion too long, %d%% -> %d%%; %d frames, area max %d%%, last %d%%",
+                 startX, lastX, frames, peakArea, area);
+        keep(2);
+        if (publish(3, label)) lastSnap = millis();
+      }
     }
   }
 }

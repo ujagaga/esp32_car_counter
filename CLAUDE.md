@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-01, firmware v17)
+## Status (2026-12-01, firmware v18)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -81,7 +81,8 @@ Working on hardware, updated only over OTA (USB no longer connected):
   08–10 and 16–18 local time; other passers-by are rare.
 - Tuning snapshots (v17): the detection task keeps the start, peak (largest
   changed area) and end JPEG of a pass, at most one pass per
-  `SNAPSHOT_GAP_MS` (2 min), plus an empty-lane frame every hour. The
+  `SNAPSHOT_GAP_MS` (2 min), plus an empty-lane frame every hour. v18 also sends a pass that ends by
+  timeout ("motion too long"; end frame = frame at the timeout). The
   uploader POSTs them to `/api/snapshot` (upload URL with `/snapshot`;
   headers `X-Sizes`, `X-Label`). Stored 14 days in `web_service/snapshots/`
   as `<UTC>_<n>.jpg` + `<UTC>.txt` (label = result and stats); copy with
@@ -127,6 +128,15 @@ Next step: mounted; collect log lines from real passes, then tune detection
   in camera settings and save (no code change). Count is clamped to 0..total.
 - LED strip on a side wall, at least 1 m away, likely above the camera.
 - Some fixed lighting; headlights add light but are not aimed at the camera.
+- A motion-sensor lamp right under the device lights an approaching car
+  (told 2026-12-01). Risk: a lamp switching on or off changes the whole wall
+  while the background is frozen, so a pass may last until
+  `DETECT_TIMEOUT_MS` and end in "background reset" without a count, or
+  start/end positions get skewed. Check night logs and snapshots for it.
+  It also switches on in daylight (likely little effect) and stays on "a
+  couple of minutes" (unmeasured; the user can measure if needed). Expect
+  the switch-off as a "motion too long" event a fixed time after a pass;
+  that gap gives the on-time.
 
 ## Current detection (v4, `car_counter/detect.cpp`)
 
@@ -174,6 +184,11 @@ Next step: mounted; collect log lines from real passes, then tune detection
 5. Short exposure against motion blur: set via camera settings (AEC off,
    manual exposure) and save; check headlights do not trigger false motion.
 6. Only if simple filters fail: small on-device model (esp-dl).
+7. Lighting: the user wants to be told if one set of detection parameters
+   does not work for morning, evening and different weather, so dynamic
+   adjustment (on the device or assisted by the website) can be planned.
+   Check with hourly empty-lane snapshots and pass results by time of day
+   (misses, false triggers). Not built.
 
 ## Release procedure
 
