@@ -36,7 +36,7 @@ Changes reach the device with its next upload, within 3 minutes.</p>
 </details>
 
 <details><summary>Detection</summary>
-{% for key, label, low, high in detect_fields %}{{ number("detect." ~ key, label, shown.detect[key], low, high) }}{% endfor %}
+{% for key, label, low, high in detect_fields if key in shown.detect %}{{ number("detect." ~ key, label, shown.detect[key], low, high) }}{% endfor %}
 </details>
 
 <details><summary>Wi-Fi and upload</summary>

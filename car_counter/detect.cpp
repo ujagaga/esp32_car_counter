@@ -8,7 +8,7 @@
 #include "detect.h"
 #include "logger.h"
 
-static uint8_t *jpeg = nullptr, *rgb = nullptr, *gray = nullptr, *background = nullptr;
+static uint8_t *jpeg = nullptr, *rgb = nullptr, *gray = nullptr, *background = nullptr, *previous = nullptr;
 static size_t jpegSize = 0, rgbSize = 0, pixels = 0, jpegLength = 0;
 
 // Tuning snapshots: copies of the start, peak and end frame of a pass, joined
@@ -23,11 +23,12 @@ static Tunable tunables[] = {
   {"pixel_diff", 1, 255, DETECT_PIXEL_DIFF},
   {"top", 0, 95, DETECT_TOP},
   {"min_area", 1, 100, DETECT_MIN_AREA},
-  {"edge", 5, 50, DETECT_EDGE},
+  {"travel", 10, 100, DETECT_TRAVEL},
   {"end_frames", 1, 100, DETECT_END_FRAMES},
   {"timeout_ms", 1000, 120000, DETECT_TIMEOUT_MS},
+  {"settle_frames", 2, 100, DETECT_SETTLE_FRAMES},
 };
-enum { PIXEL_DIFF, TOP, MIN_AREA, EDGE, END_FRAMES, TIMEOUT_MS };
+enum { PIXEL_DIFF, TOP, MIN_AREA, TRAVEL, END_FRAMES, TIMEOUT_MS, SETTLE_FRAMES };
 
 static bool ensure(uint8_t *&buffer, size_t &size, size_t needed) {
   if (needed <= size) return true;
@@ -95,10 +96,11 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
   size_t count = (size_t)info.width * info.height;
   resized = count != pixels;
   if (resized) {
-    free(gray); free(background);
+    free(gray); free(background); free(previous);
     gray = (uint8_t *)ps_malloc(count);
     background = (uint8_t *)ps_malloc(count);
-    pixels = gray && background ? count : 0;
+    previous = (uint8_t *)ps_malloc(count);
+    pixels = gray && background && previous ? count : 0;
     if (!pixels) return false;
   }
   for (size_t i = 0; i < count; ++i)
@@ -109,7 +111,7 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
 
 static void detectTask(void *) {
   bool active = false;
-  int startX = 0, lastX = 0, quiet = 0;
+  int startX = 0, lastX = 0, quiet = 0, still = 0;
   int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
   uint32_t startedAt = 0, lastSnap = 0, lastEmpty = 0;
   while (true) {
@@ -119,27 +121,32 @@ static void detectTask(void *) {
     if (!grab(width, height, resized)) { vTaskDelay(pdMS_TO_TICKS(500)); continue; }
     if (resized) {
       memcpy(background, gray, pixels);
+      memcpy(previous, gray, pixels);
       active = false;
       LOG_printf("Detect: %ux%u grayscale", width, height);
       continue;
     }
 
-    // Count changed pixels below DETECT_TOP and their mean column (0-100% of the width).
+    // Count changed pixels below DETECT_TOP and their mean column (0-100% of the width),
+    // and pixels that changed since the previous frame.
     int pixelDiff = tunables[PIXEL_DIFF].value;
     uint16_t top = height * tunables[TOP].value / 100;
-    uint32_t changed = 0, sumX = 0;
+    uint32_t changed = 0, sumX = 0, moved = 0;
     for (uint16_t y = top; y < height; ++y)
       for (uint16_t x = 0; x < width; ++x) {
         size_t i = (size_t)y * width + x;
         if (abs(gray[i] - background[i]) > pixelDiff) { ++changed; sumX += x; }
+        if (abs(gray[i] - previous[i]) > pixelDiff) ++moved;
       }
-    bool motion = changed * 100 >= (uint32_t)(height - top) * width * tunables[MIN_AREA].value;
+    memcpy(previous, gray, pixels);
+    uint32_t minChanged = (uint32_t)(height - top) * width * tunables[MIN_AREA].value;
+    bool motion = changed * 100 >= minChanged;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
     int area = changed * 100 / ((uint32_t)(height - top) * width);
 
     if (!active) {
       if (motion) {
-        active = true; startX = lastX = minX = maxX = x; quiet = 0; startedAt = millis();
+        active = true; startX = lastX = minX = maxX = x; quiet = still = 0; startedAt = millis();
         frames = 1; peakArea = area; endArea = 0;
         LOG_printf("Detect: motion starts at %d%%", x);
         keep(0); keep(1);
@@ -154,6 +161,8 @@ static void detectTask(void *) {
       continue;
     }
     ++frames;
+    // A changed picture that stays still (lamp, light) is not a passing car.
+    still = motion && moved * 100 < minChanged ? still + 1 : 0;
     if (motion) {
       lastX = x; quiet = 0; endArea = 0;
       minX = min(minX, x); maxX = max(maxX, x);
@@ -166,12 +175,12 @@ static void detectTask(void *) {
       active = false;
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
-      int edge = tunables[EDGE].value;
+      int travel = tunables[TRAVEL].value;
       const char *result = "not a crossing";
-      if (startX < edge && lastX > 100 - edge) {
+      if (lastX - startX >= travel) {
         result = "car entering";
         COUNTER_adjust(-1);
-      } else if (startX > 100 - edge && lastX < edge) {
+      } else if (startX - lastX >= travel) {
         result = "car leaving";
         COUNTER_adjust(1);
       }
@@ -184,15 +193,18 @@ static void detectTask(void *) {
         if (publish(3, label)) lastSnap = millis();
       }
     }
-    if (active && millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value) {
+    bool settled = still >= tunables[SETTLE_FRAMES].value;
+    if (active && (settled || millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value)) {
       // Something changed for good (light, moved camera): adopt it as background.
+      const char *reason = settled ? "scene settled" : "motion too long";
       active = false;
       memcpy(background, gray, pixels);
-      LOG_append("Detect: motion too long; background reset");
+      LOG_printf("Detect: %s after %lu ms, %d%% -> %d%%; background reset", reason,
+                 (unsigned long)(millis() - startedAt), startX, lastX);
       if (!lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
         char label[120];
-        snprintf(label, sizeof(label), "motion too long, %d%% -> %d%%; %d frames, area max %d%%, last %d%%",
-                 startX, lastX, frames, peakArea, area);
+        snprintf(label, sizeof(label), "%s, %d%% -> %d%%; %d frames, area max %d%%, last %d%%",
+                 reason, startX, lastX, frames, peakArea, area);
         keep(2);
         if (publish(3, label)) lastSnap = millis();
       }

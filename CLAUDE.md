@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-01, firmware v18)
+## Status (2026-12-01, firmware v19)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -89,8 +89,8 @@ Working on hardware, updated only over OTA (USB no longer connected):
   `scp loopia:...` to view.
 
 Next step: mounted; first snapshots reviewed and tunables set on the device
-(2026-12-01, see Current detection). Collect more passes with the new
-values, then build the lamp and direction changes listed there.
+(2026-12-01, see Current detection). v19 adds the lamp ("scene
+settled") and direction-by-distance changes; collect passes and check them.
 
 ## Decisions
 
@@ -157,9 +157,9 @@ values, then build the lamp and direction changes listed there.
   idle; frozen during motion; reset if motion lasts over `DETECT_TIMEOUT_MS`.
 - Motion = more than `DETECT_MIN_AREA` % of pixels differ by over
   `DETECT_PIXEL_DIFF`. Tracks the mean column (0–100 %) of changed pixels.
-- Event ends after `DETECT_END_FRAMES` quiet frames. Start in the left
-  `DETECT_EDGE` % and end in the right one → entering (−1); the reverse →
-  leaving (+1); otherwise logged as "not a crossing".
+- Event ends after `DETECT_END_FRAMES` quiet frames. Moved right by at least
+  `DETECT_TRAVEL` % → entering (−1); left → leaving (+1); otherwise logged
+  as "not a crossing" (v19; before, start/end edge zones).
 - Every event is in the device log (`/settings` page or `/api/logs`), e.g.
   `Detect: 12% -> 85%, car entering`. Since v14 each end is preceded by
   `Detect: <ms> ms, <n> frames, x <min>-<max>%, area max <a>%, end <e>%`
@@ -177,17 +177,20 @@ values, then build the lamp and direction changes listed there.
     Mirror stays off. All daytime passes reviewed were leaving.
   - Evening: every lamp switch gave "motion too long" (see Installation
     geometry); one car (15:33 UTC) was lost inside such a timeout.
-- Planned code changes (not built, need a release): adopt a large change as
-  background once the picture stops changing frame to frame (~0.5 s)
-  instead of waiting for the timeout (lamp = one step, a moving car keeps
-  changing; cars do not stop here, they only slow for a turn); decide
-  direction by distance travelled (e.g. ≥ 40% of the width) instead of
-  start/end edge zones.
+- v19: a change that stays still for `settle_frames` (6, ~0.5 s; frame to
+  frame changed area under `min_area`) becomes the background at once, logged
+  as "scene settled" (lamp = one step, a moving car keeps changing; cars do
+  not stop here, they only slow for a turn). Risk: a long uniform car body
+  could look still; raise `settle_frames` if passes end in "scene settled".
+  Direction is now by distance: end − start ≥ `travel` (40% of the width)
+  → entering, the reverse → leaving; `travel` replaces `edge`.
 - Tunables: defaults in `car_counter/config.h`; since v15 set on the
   website `/device` page and saved in NVS (no release needed):
   `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
-  checked rows), `DETECT_EDGE` 35,
-  `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000 (config.h defaults).
+  checked rows), `DETECT_TRAVEL` 40 (v19; was `DETECT_EDGE` 35),
+  `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000, `DETECT_SETTLE_FRAMES` 6
+  (v19) (config.h defaults). The website shows only the tunables the device
+  reports.
   On the device since 2026-12-01 (settings rev 1): pixel_diff 12, top 55,
   min_area 8, edge 45, end_frames 3, timeout 10000. Recommended
   end_frames 8 (~0.7 s) was not set yet.

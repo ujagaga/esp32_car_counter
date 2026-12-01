@@ -217,9 +217,10 @@ DETECT_FIELDS = [
     ("pixel_diff", "Pixel change threshold (gray levels)", 1, 255),
     ("top", "Ignore rows above (% of height)", 0, 95),
     ("min_area", "Changed area for motion (%)", 1, 100),
-    ("edge", "Start/end edge (% of width)", 5, 50),
+    ("travel", "Travel for a crossing (% of width)", 10, 100),
     ("end_frames", "Quiet frames that end a pass", 1, 100),
     ("timeout_ms", "Motion timeout (ms)", 1000, 120000),
+    ("settle_frames", "Still frames that adopt a change (light)", 2, 100),
 ]
 WIFI_MODES = {"station": "Station + setup AP", "station_only": "Station only (setup AP after 5 min offline)",
               "ap": "Access point only"}
@@ -244,7 +245,8 @@ def form_changes(form, reported, free):
         "camera": {key: (1 if f"camera.{key}" in form else 0) if (low, high) == (0, 1)
                    else number(f"camera.{key}", low, high)
                    for key, _, low, high in CAMERA_FIELDS if key in reported.get("camera", {})},
-        "detect": {key: number(f"detect.{key}", low, high) for key, _, low, high in DETECT_FIELDS},
+        "detect": {key: number(f"detect.{key}", low, high)
+                   for key, _, low, high in DETECT_FIELDS if key in reported.get("detect", {})},
         "wifi": {"mode": form.get("wifi.mode"), "ssid": form.get("wifi.ssid", '')},
         "upload": {"url": form.get("upload.url", '').strip()},
     }
