@@ -88,8 +88,9 @@ Working on hardware, updated only over OTA (USB no longer connected):
   as `<UTC>_<n>.jpg` + `<UTC>.txt` (label = result and stats); copy with
   `scp loopia:...` to view.
 
-Next step: mounted; collect log lines from real passes, then tune detection
-(see below).
+Next step: mounted; first snapshots reviewed and tunables set on the device
+(2026-12-01, see Current detection). Collect more passes with the new
+values, then build the lamp and direction changes listed there.
 
 ## Decisions
 
@@ -101,7 +102,9 @@ Next step: mounted; collect log lines from real passes, then tune detection
   On 2026-12-01 the user swapped in an OV2640 (keeping the OV5640 for
   another project); esp32-camera detects either. The OV2640 has less
   dynamic range: with bright sky in the top half the wall comes out dark,
-  so raise AE level in camera settings. `/api/info` and the settings header
+  so raise AE level in camera settings (still `ae_level` 0 on 2026-12-01;
+  daytime wall gray ~28). Tilting the camera down to cut out sky would also
+  let the wall set exposure. `/api/info` and the settings header
   show the sensor model (v14).
   GPIO 13 is the camera pixel clock: never use it for anything else (the user
   first wired the LEDs there).
@@ -137,6 +140,14 @@ Next step: mounted; collect log lines from real passes, then tune detection
   couple of minutes" (unmeasured; the user can measure if needed). Expect
   the switch-off as a "motion too long" event a fixed time after a pass;
   that gap gives the on-time.
+  Confirmed 2026-12-01: lamp on turns the wall from ~28 to bright yellow,
+  lamp off turns the frame black; both end in "motion too long". Log gaps
+  between on and off events suggest ~25–40 s on-time. It fired ~8 times
+  between 15:52 and 15:58 UTC, some without a car in view (street
+  headlights sweep the wall). With the lamp off at night the frame is black,
+  so night detection depends on the lamp.
+- The lane is a corridor, not a gate: cars do not stop, they only slow down
+  for a sharp turn there.
 
 ## Current detection (v4, `car_counter/detect.cpp`)
 
@@ -154,16 +165,32 @@ Next step: mounted; collect log lines from real passes, then tune detection
   `Detect: <ms> ms, <n> frames, x <min>-<max>%, area max <a>%, end <e>%`
   (area = % of checked pixels changed; end = largest area in the closing
   quiet frames).
-- 2026-12-01: an entering car was missed (`12% -> 32%, not a crossing`,
-  ~3 s). Empty-lane wall median gray is 113, so a gray/silver car body
-  (about 83–143) is under `DETECT_PIXEL_DIFF` and the pass may end early.
-  Unconfirmed; the v14 stats line should show it. If confirmed: lower
-  `DETECT_PIXEL_DIFF` (~18) and raise `DETECT_END_FRAMES` (~8).
+- Snapshot review (2026-12-01, first 13 passes, 14:35–15:58 UTC):
+  - With the OV2640 the sky sets exposure: daytime wall gray is ~28 (not
+    113), a dark car body ~7. At `pixel_diff` 30 the body is invisible (car
+    roof covering the wall = 1–3% changed); only hood/windshield
+    reflections register. At 12: car 48–80%, frame noise 0%, so 12 is safe.
+  - Effects at 30: one car split into two events 2 s apart; motion started
+    at 50–64% and ended at 5–10%, so the edge rule never fired.
+  - Cars cross in ~1–3 s, ~11 frames/s (13–34 frames per pass).
+  - Direction confirmed by the user: right → left = leaving (+1), so
+    Mirror stays off. All daytime passes reviewed were leaving.
+  - Evening: every lamp switch gave "motion too long" (see Installation
+    geometry); one car (15:33 UTC) was lost inside such a timeout.
+- Planned code changes (not built, need a release): adopt a large change as
+  background once the picture stops changing frame to frame (~0.5 s)
+  instead of waiting for the timeout (lamp = one step, a moving car keeps
+  changing; cars do not stop here, they only slow for a turn); decide
+  direction by distance travelled (e.g. ≥ 40% of the width) instead of
+  start/end edge zones.
 - Tunables: defaults in `car_counter/config.h`; since v15 set on the
   website `/device` page and saved in NVS (no release needed):
   `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
   checked rows), `DETECT_EDGE` 35,
-  `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000.
+  `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000 (config.h defaults).
+  On the device since 2026-12-01 (settings rev 1): pixel_diff 12, top 55,
+  min_area 8, edge 45, end_frames 3, timeout 10000. Recommended
+  end_frames 8 (~0.7 s) was not set yet.
 - A car filling the frame should still work: its front enters on one side and
   its tail leaves on the other. A person walking across is counted too: this
   is the main thing to fix.
