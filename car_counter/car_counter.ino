@@ -1,3 +1,5 @@
+#include <Preferences.h>
+#include <esp_system.h>
 #include "camera.h"
 #include "counter.h"
 #include "detect.h"
@@ -11,7 +13,15 @@
 void setup() {
   Serial.begin(115200);
   LOG_init();
-  LOG_append("Car counter starting");
+  // Boot number keeps each start line unique: the website drops repeated log lines.
+  Preferences prefs;
+  uint32_t boot = 0;
+  if (prefs.begin("boot", false)) {
+    boot = prefs.getUInt("n", 0) + 1;
+    prefs.putUInt("n", boot);
+    prefs.end();
+  }
+  LOG_printf("Car counter starting, boot %u, reset reason %d", (unsigned)boot, (int)esp_reset_reason());
   COUNTER_init();
   CAM_Init();
   DETECT_init();
