@@ -27,8 +27,9 @@ static Tunable tunables[] = {
   {"end_frames", 1, 100, DETECT_END_FRAMES},
   {"timeout_ms", 1000, 120000, DETECT_TIMEOUT_MS},
   {"settle_frames", 2, 100, DETECT_SETTLE_FRAMES},
+  {"min_peak", 1, 100, DETECT_MIN_PEAK},
 };
-enum { PIXEL_DIFF, TOP, MIN_AREA, TRAVEL, END_FRAMES, TIMEOUT_MS, SETTLE_FRAMES };
+enum { PIXEL_DIFF, TOP, MIN_AREA, TRAVEL, END_FRAMES, TIMEOUT_MS, SETTLE_FRAMES, MIN_PEAK };
 
 static bool ensure(uint8_t *&buffer, size_t &size, size_t needed) {
   if (needed <= size) return true;
@@ -113,7 +114,7 @@ static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0, still = 0;
   int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
-  uint32_t startedAt = 0, lastSnap = 0, lastEmpty = 0, exposureAt = 0;
+  uint32_t startedAt = 0, lastSnap = 0, exposureAt = 0;
   bool adjusting = false;
   char exposureLog[100] = "";  // mean gray each second while auto exposure runs
   uint32_t exposureSamples = 0;
@@ -150,6 +151,8 @@ static void detectTask(void *) {
         CAM_AutoExposure(false);
         adjusting = false;
         LOG_printf("Detect: exposure locked; gray each 1 s:%s", exposureLog);
+        keep(0);  // empty lane with the exposure detection will use
+        publish(1, "empty lane");
       }
       memcpy(background, gray, pixels);
       memcpy(previous, gray, pixels);
@@ -180,11 +183,13 @@ static void detectTask(void *) {
         LOG_printf("Detect: motion starts at %d%%", x);
         keep(0); keep(1);
       } else {
-        // Follow slow light changes while nothing moves.
-        for (size_t i = 0; i < pixels; ++i) background[i] += (gray[i] - background[i]) / 4;
-        if (millis() - lastEmpty >= SNAPSHOT_EMPTY_MS) {
-          keep(0);
-          if (publish(1, "empty lane")) lastEmpty = millis();
+        // Follow slow light changes while nothing moves. Changed pixels follow
+        // only 1 gray level per frame, so a car still under min_area as it
+        // comes in is not blended into the background (it would leave a
+        // changed patch behind and the pass would end as "scene settled").
+        for (size_t i = 0; i < pixels; ++i) {
+          int d = gray[i] - background[i];
+          background[i] += abs(d) <= pixelDiff ? d / 4 : (d > 0 ? 1 : -1);
         }
       }
       continue;
@@ -204,22 +209,29 @@ static void detectTask(void *) {
       active = false;
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
-      int travel = tunables[TRAVEL].value;
+      // Direction by the farthest point reached, not the last one: an entering
+      // car fades into the dark garage area, so its last frames show only
+      // what is left near the camera.
+      int travel = tunables[TRAVEL].value, right = maxX - startX, left = startX - minX;
+      int reached = right >= left ? maxX : minX;
       const char *result = "not a crossing";
-      if (lastX - startX >= travel) {
-        result = "car entering";
-        COUNTER_adjust(-1);
-      } else if (startX - lastX >= travel) {
-        result = "car leaving";
-        COUNTER_adjust(1);
+      bool counted = false;
+      if (max(right, left) >= travel && right != left) {
+        if (peakArea < tunables[MIN_PEAK].value) {
+          result = "too small (person?)";
+        } else {
+          bool entering = right > left;
+          result = entering ? "car entering" : "car leaving";
+          COUNTER_adjust(entering ? -1 : 1);
+          counted = true;
+        }
       }
-      LOG_printf("Detect: %d%% -> %d%%, %s", startX, lastX, result);
+      LOG_printf("Detect: %d%% -> %d%%, %s", startX, reached, result);
       // A counted pass always gets snapshots, so every count can be checked.
-      bool counted = strcmp(result, "not a crossing") != 0;
       if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
         char label[120];
         snprintf(label, sizeof(label), "%d%% -> %d%%, %s; %lu ms, %d frames, area max %d%%, end %d%%",
-                 startX, lastX, result, (unsigned long)(millis() - startedAt), frames, peakArea, endArea);
+                 startX, reached, result, (unsigned long)(millis() - startedAt), frames, peakArea, endArea);
         keep(2);
         if (publish(3, label)) lastSnap = millis();
       }

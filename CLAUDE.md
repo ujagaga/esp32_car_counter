@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-03, firmware v21)
+## Status (2026-12-03, firmware v23)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -122,6 +122,26 @@ follows the picture meanwhile; log `Detect: exposure locked; gray each 1 s: 28 4
 the `aec`/`agc` camera settings. Not yet verified on hardware that the
 sensor holds the auto values when AEC is turned off. Risk: a lock taken at
 night with the lamp off may overexpose the lamp-lit wall.
+v22 checked 11:36–14:00 UTC: the lock holds (gray settles in ~1 s, 46–48
+each hour). With exposure fixed, daylight on the left wall drifts (gray 46
+at 11:36, 30 by 12:36) and a fast change triggered one harmless "scene
+settled" (13:40). Passes in that time: 11:53 and 12:32 cars entering ended
+"scene settled" 8% -> 19% / 15% (missed); 12:24 a person walking right ->
+left was counted as "car leaving" (area max 27%; cars 41–66%); 13:56 a car
+leaving ended "scene settled" 35% -> 33% (missed). Causes found: (1) while
+idle the background blended 1/4 per frame toward everything under
+`min_area`, so the first frames of an entering car were absorbed; when the
+car left, that patch stayed "changed" and the pass ended as "scene settled"
+(the end frames match the empty lane, but the device saw 29–40% changed);
+(2) only the light wall (left ~55%) shows change; a dark car in the dark
+garage area on the right is invisible, so the last mean column understates
+the travel. v23: idle background follows changed pixels (over `pixel_diff`)
+only 1 gray level per frame; direction by the farthest mean column reached
+(`maxX − start` vs `start − minX`, larger one ≥ `travel`) instead of the
+last; new tunable `min_peak` (default 35%): a crossing whose peak area stays
+under it is logged "too small (person?)" and not counted. The empty-lane
+snapshot is now taken right after each exposure lock (hourly), not on its
+own timer (it came just before the relock, at the old exposure).
 
 ## Decisions
 
@@ -220,7 +240,7 @@ night with the lamp off may overexpose the lamp-lit wall.
   `DETECT_PIXEL_DIFF` 30, `DETECT_TOP` 55, `DETECT_MIN_AREA` 3 (% of the
   checked rows), `DETECT_TRAVEL` 40 (v19; was `DETECT_EDGE` 35),
   `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000, `DETECT_SETTLE_FRAMES` 6
-  (v19) (config.h defaults). The website shows only the tunables the device
+  (v19), `DETECT_MIN_PEAK` 35 (v23) (config.h defaults). The website shows only the tunables the device
   reports.
   On the device since 2026-12-02 (settings rev 3): pixel_diff 12, top 55,
   min_area 8, travel 20, end_frames 8, timeout 10000, settle_frames 20.

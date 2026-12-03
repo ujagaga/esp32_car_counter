@@ -221,6 +221,7 @@ DETECT_FIELDS = [
     ("end_frames", "Quiet frames that end a pass", 1, 100),
     ("timeout_ms", "Motion timeout (ms)", 1000, 120000),
     ("settle_frames", "Still frames that adopt a change (light)", 2, 100),
+    ("min_peak", "Peak changed area to count (%, people are smaller)", 1, 100),
 ]
 WIFI_MODES = {"station": "Station + setup AP", "station_only": "Station only (setup AP after 5 min offline)",
               "ap": "Access point only"}
