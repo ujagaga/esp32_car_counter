@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-01, firmware v19)
+## Status (2026-12-03, firmware v20)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -84,13 +84,27 @@ Working on hardware, updated only over OTA (USB no longer connected):
   `SNAPSHOT_GAP_MS` (2 min), plus an empty-lane frame every hour. v18 also sends a pass that ends by
   timeout ("motion too long"; end frame = frame at the timeout). The
   uploader POSTs them to `/api/snapshot` (upload URL with `/snapshot`;
-  headers `X-Sizes`, `X-Label`). Stored 14 days in `web_service/snapshots/`
+  headers `X-Sizes`, `X-Label`). Stored 3 days in `web_service/snapshots/`
+  (2026-12-03; was 14 days; ~4 MB per day is fine)
   as `<UTC>_<n>.jpg` + `<UTC>.txt` (label = result and stats); copy with
   `scp loopia:...` to view.
+- v20 logs `Car counter starting, boot <n>, reset reason <r>` at start
+  (`esp_reset_reason()`: 1 power-on, 3 software, 4 panic, 5/6/7 watchdogs,
+  9 brownout). The boot number keeps the line unique: the server stores each
+  log line once (`log_lines.line` UNIQUE). Nights of 2026-12-02 and -03 the
+  device restarted every 5–25 min ~02:00–05:00 UTC, always reason 1
+  (power-on): the power supply drops, not a crash. Cause unknown.
 
-Next step: mounted; first snapshots reviewed and tunables set on the device
-(2026-12-01, see Current detection). v19 adds the lamp ("scene
-settled") and direction-by-distance changes; collect passes and check them.
+Next step (2026-12-03): the user moved the device ~09:00 UTC. New view: a
+low wall/curb on the left (parked car's nose above it), the new asphalt
+road down into the dark garage area on the right. Entering cars appear
+near the camera on the left, move right and away down into the dark area
+(still left → right = −1; Mirror stays off), slowing a lot or stopping a
+few seconds there for a sharp left turn into the garage. First pass (09:05)
+ended "scene settled" 11% → 33% after 4.1 s: the slow, small, dark car far
+down changed too little frame to frame. Settings rev 4 queued:
+settle_frames 60 (~5.5 s), timeout_ms 20000. Before the move, rev 3
+(settle_frames 20, travel 20) counted 3 of ~5 morning entries.
 
 ## Decisions
 
@@ -191,9 +205,15 @@ settled") and direction-by-distance changes; collect passes and check them.
   `DETECT_END_FRAMES` 3, `DETECT_TIMEOUT_MS` 10000, `DETECT_SETTLE_FRAMES` 6
   (v19) (config.h defaults). The website shows only the tunables the device
   reports.
-  On the device since 2026-12-01 (settings rev 1): pixel_diff 12, top 55,
-  min_area 8, edge 45, end_frames 3, timeout 10000. Recommended
-  end_frames 8 (~0.7 s) was not set yet.
+  On the device since 2026-12-02 (settings rev 3): pixel_diff 12, top 55,
+  min_area 8, travel 20, end_frames 8, timeout 10000, settle_frames 20.
+- 2026-12-02 morning (rev 2): no car counted. A dark car body filling the
+  wall barely changes frame to frame, so settle_frames 6 adopted it as
+  background mid-pass; other passes moved only 8–31%, under travel 40.
+  Rev 3 fixed most of it on 2026-12-03 (07:13, 08:24, 08:45 counted). Still
+  missed: one pass 10% → 10% (x 10–36%), and one car at 08:41 broke into
+  ~10 "scene settled"/"motion too long" events over 90 s (car stopped or
+  maneuvering in view).
 - A car filling the frame should still work: its front enters on one side and
   its tail leaves on the other. A person walking across is counted too: this
   is the main thing to fix.

@@ -170,7 +170,7 @@ SNAPSHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapsho
 @csrf.exempt
 def post_snapshot():
     """Device tuning snapshot (firmware v17): JPEG frames joined in the body, their byte sizes in
-    X-Sizes ("a,b,c") and the detection result in X-Label. Saved in snapshots/ for 14 days as
+    X-Sizes ("a,b,c") and the detection result in X-Label. Saved in snapshots/ for 3 days as
     <UTC time>_<n>.jpg plus <UTC time>.txt with the label."""
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), f"Bearer {appsettings.DEVICE_TOKEN}".encode()):
@@ -186,7 +186,7 @@ def post_snapshot():
     now = time.time()
     for name in os.listdir(SNAPSHOT_DIR):
         path = os.path.join(SNAPSHOT_DIR, name)
-        if os.path.getmtime(path) < now - 14 * 86400:
+        if os.path.getmtime(path) < now - 3 * 86400:
             os.remove(path)
     stamp = time.strftime("%Y-%m-%d_%H%M%S", time.gmtime(now))
     offset = 0
