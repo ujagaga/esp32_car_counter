@@ -1,3 +1,4 @@
+import calendar
 import json
 import os
 import re
@@ -107,10 +108,22 @@ def update_device(connection, **fields):
 
 
 def add_log_lines(connection, log: str, uptime_s: int, now: int):
-    """Stores new "[<uptime s>] text" lines of a device log; keeps 30 days."""
-    for match in re.finditer(r'^\[(\d+)\] (.+)$', log, re.MULTILINE):
-        connection.execute("INSERT OR IGNORE INTO log_lines (at, line) VALUES (?, ?)",
-                           (now - uptime_s + int(match[1]), match[0]))
+    """Stores new "[<uptime s>] text" or (firmware v21, clock set) "[03 Dec 11:12:13] text" (UTC)
+    lines of a device log; keeps 30 days."""
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+    pattern = r'^\[(?:(\d+)|(\d\d) (\w{3}) (\d\d):(\d\d):(\d\d))\] (.+)$'
+    for match in re.finditer(pattern, log, re.MULTILINE):
+        if match[1]:
+            at = now - uptime_s + int(match[1])
+        elif match[3] in months:
+            year = time.gmtime(now).tm_year
+            fields = (int(match[2]), months.index(match[3]) + 1, int(match[4]), int(match[5]), int(match[6]))
+            at = calendar.timegm((year, fields[1], fields[0], *fields[2:]))
+            if at > now + 86400:  # line from last year, read just after New Year
+                at = calendar.timegm((year - 1, fields[1], fields[0], *fields[2:]))
+        else:
+            continue
+        connection.execute("INSERT OR IGNORE INTO log_lines (at, line) VALUES (?, ?)", (at, match[0]))
     connection.execute("DELETE FROM log_lines WHERE at < ?", (now - 30 * 86400,))
     connection.commit()
 

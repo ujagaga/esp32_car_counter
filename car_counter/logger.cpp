@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <stdarg.h>
+#include <time.h>
 #include "logger.h"
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static char lines[20][192];
@@ -12,7 +13,14 @@ void LOG_init() {
 void LOG_append(const char *message) {
   if (!message) return;
   char line[192];
-  snprintf(line, sizeof(line), "[%lu] %s", millis() / 1000UL, message);
+  time_t now = time(nullptr);
+  struct tm utc;
+  if (now >= 1704067200 && gmtime_r(&now, &utc)) {  // NTP clock set
+    size_t length = strftime(line, sizeof(line), "[%d %b %H:%M:%S] ", &utc);
+    snprintf(line + length, sizeof(line) - length, "%s", message);
+  } else {
+    snprintf(line, sizeof(line), "[%lu] %s", millis() / 1000UL, message);
+  }
   portENTER_CRITICAL(&mux);
   strlcpy(lines[head], line, sizeof(lines[head]));
   head = (head + 1) % 20;

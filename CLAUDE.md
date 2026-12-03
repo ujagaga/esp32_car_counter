@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-03, firmware v20)
+## Status (2026-12-03, firmware v21)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -94,6 +94,9 @@ Working on hardware, updated only over OTA (USB no longer connected):
   log line once (`log_lines.line` UNIQUE). Nights of 2026-12-02 and -03 the
   device restarted every 5–25 min ~02:00–05:00 UTC, always reason 1
   (power-on): the power supply drops, not a crash. Cause unknown.
+- v21: log lines start with UTC `[03 Dec 11:12:13]` once the NTP clock is
+  set, `[<uptime s>]` before. The server `add_log_lines` accepts both (year
+  taken from the server clock).
 
 Next step (2026-12-03): the user moved the device ~09:00 UTC. New view: a
 low wall/curb on the left (parked car's nose above it), the new asphalt
