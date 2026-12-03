@@ -108,6 +108,20 @@ ended "scene settled" 11% → 33% after 4.1 s: the slow, small, dark car far
 down changed too little frame to frame. Settings rev 4 queued:
 settle_frames 60 (~5.5 s), timeout_ms 20000. Before the move, rev 3
 (settle_frames 20, travel 20) counted 3 of ~5 morning entries.
+10:54 UTC: likely a car leaving (snapshot: starts low right in the garage
+area, passes close on the left) ended "scene settled" 35% -> 48%, not
+counted. Simulated on the snapshots, the mean column only moves ~45% -> 37%:
+the near car covers the left half and auto exposure brightens the wall on
+the right (gray 32 -> 50), so mean-column travel cannot see this leave.
+10:56: counted entering 10% -> 76% (no snapshot; gap rule). v22: counted
+passes always send snapshots, ignoring `SNAPSHOT_GAP_MS`. v22 also locks
+exposure: auto exposure and gain run for `EXPOSURE_ADJUST_MS` (15 s) at boot
+and every `EXPOSURE_INTERVAL_MS` (1 h) while no pass is active, then are
+turned off (keeping the values); detection is paused and the background
+follows the picture meanwhile; log `Detect: exposure locked; gray each 1 s: 28 41 45 ...` (mean gray of the checked rows each second, to measure how long exposure takes to settle). This overrides
+the `aec`/`agc` camera settings. Not yet verified on hardware that the
+sensor holds the auto values when AEC is turned off. Risk: a lock taken at
+night with the lamp off may overexpose the lamp-lit wall.
 
 ## Decisions
 

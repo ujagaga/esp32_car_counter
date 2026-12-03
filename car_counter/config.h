@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 21
+#define FIRMWARE_VERSION 22
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -47,7 +47,7 @@
 #define UPLOAD_RETRY_MS     30000   // retry delay after a failed upload
 // Tuning snapshots uploaded to the website (upload URL with /snapshot in place of /count):
 // start, peak and end frame of a pass, and one frame of the empty lane every hour.
-#define SNAPSHOT_GAP_MS     120000   // at most one pass per 2 min, so false triggers cannot flood the Wi-Fi
+#define SNAPSHOT_GAP_MS     120000   // at most one uncounted pass per 2 min, so false triggers cannot flood the Wi-Fi; counted passes always
 #define SNAPSHOT_EMPTY_MS   3600000
 // Wi-Fi/upload settings changed on the website are undone unless an upload works within this time.
 #define REMOTE_TRIAL_MS     600000
@@ -59,4 +59,6 @@
 #define DETECT_TRAVEL      40     // % of width the motion must move from start to end to count as a crossing
 #define DETECT_END_FRAMES  3      // frames without motion that end a crossing
 #define DETECT_TIMEOUT_MS  10000  // longer motion is treated as a scene change
+#define EXPOSURE_INTERVAL_MS 3600000  // auto exposure runs this often (and at boot) while the lane is idle,
+#define EXPOSURE_ADJUST_MS   15000    // for this long, then exposure and gain stay locked for detection
 #define DETECT_SETTLE_FRAMES 6    // changed but still frames that make the change the new background (lamp, light)

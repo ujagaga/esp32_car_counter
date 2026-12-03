@@ -113,7 +113,10 @@ static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0, still = 0;
   int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
-  uint32_t startedAt = 0, lastSnap = 0, lastEmpty = 0;
+  uint32_t startedAt = 0, lastSnap = 0, lastEmpty = 0, exposureAt = 0;
+  bool adjusting = false;
+  char exposureLog[100] = "";  // mean gray each second while auto exposure runs
+  uint32_t exposureSamples = 0;
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
     uint16_t width, height;
@@ -124,6 +127,32 @@ static void detectTask(void *) {
       memcpy(previous, gray, pixels);
       active = false;
       LOG_printf("Detect: %ux%u grayscale", width, height);
+      continue;
+    }
+
+    // Exposure follows the daylight only between passes; locked, a passing car
+    // cannot brighten or darken the whole picture.
+    if (!active && !adjusting && (!exposureAt || millis() - exposureAt >= EXPOSURE_INTERVAL_MS)) {
+      CAM_AutoExposure(true);
+      adjusting = true; exposureAt = millis(); exposureSamples = 0; exposureLog[0] = 0;
+    }
+    if (adjusting) {
+      // Mean gray of the checked rows once per second, to see how long exposure takes to settle.
+      if (millis() - exposureAt >= exposureSamples * 1000) {
+        size_t first = (size_t)(height * tunables[TOP].value / 100) * width;
+        uint32_t sum = 0;
+        for (size_t i = first; i < pixels; ++i) sum += gray[i];
+        size_t used = strlen(exposureLog);
+        snprintf(exposureLog + used, sizeof(exposureLog) - used, " %u", (unsigned)(sum / (pixels - first)));
+        ++exposureSamples;
+      }
+      if (millis() - exposureAt >= EXPOSURE_ADJUST_MS) {
+        CAM_AutoExposure(false);
+        adjusting = false;
+        LOG_printf("Detect: exposure locked; gray each 1 s:%s", exposureLog);
+      }
+      memcpy(background, gray, pixels);
+      memcpy(previous, gray, pixels);
       continue;
     }
 
@@ -185,7 +214,9 @@ static void detectTask(void *) {
         COUNTER_adjust(1);
       }
       LOG_printf("Detect: %d%% -> %d%%, %s", startX, lastX, result);
-      if (!lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
+      // A counted pass always gets snapshots, so every count can be checked.
+      bool counted = strcmp(result, "not a crossing") != 0;
+      if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
         char label[120];
         snprintf(label, sizeof(label), "%d%% -> %d%%, %s; %lu ms, %d frames, area max %d%%, end %d%%",
                  startX, lastX, result, (unsigned long)(millis() - startedAt), frames, peakArea, endArea);

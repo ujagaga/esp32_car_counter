@@ -8,4 +8,5 @@ bool CAM_isInitialized();
 void CAM_Stop();
 bool CAM_Set(const char *name, int value);
 bool CAM_Save();
+void CAM_AutoExposure(bool on);
 String CAM_Status();

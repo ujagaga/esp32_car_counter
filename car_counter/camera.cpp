@@ -109,6 +109,14 @@ bool CAM_Set(const char *name, int value) {
   LOG_printf("Camera %s=%d: %s", name, value, ok ? "OK" : "ERR");
   return ok;
 }
+// Turns automatic exposure and gain on or off; off keeps the current values.
+void CAM_AutoExposure(bool on) {
+  if (!mutex) return;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  sensor_t *sensor = initialized ? esp_camera_sensor_get() : nullptr;
+  if (sensor) { sensor->set_exposure_ctrl(sensor, on); sensor->set_gain_ctrl(sensor, on); }
+  xSemaphoreGive(mutex);
+}
 bool CAM_Save() {
   if (!mutex) return false;
   xSemaphoreTake(mutex, portMAX_DELAY);
