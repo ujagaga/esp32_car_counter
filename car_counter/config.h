@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 23
+#define FIRMWARE_VERSION 24
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -59,6 +59,6 @@
 #define DETECT_END_FRAMES  3      // frames without motion that end a crossing
 #define DETECT_TIMEOUT_MS  10000  // longer motion is treated as a scene change
 #define EXPOSURE_INTERVAL_MS 3600000  // auto exposure runs this often (and at boot) while the lane is idle,
-#define EXPOSURE_ADJUST_MS   15000    // for this long, then exposure and gain stay locked for detection
+#define EXPOSURE_ADJUST_MS   5000     // for this long (logs: settled in 2-3 s hourly, 4 s at boot), then exposure and gain stay locked for detection
 #define DETECT_SETTLE_FRAMES 6    // changed but still frames that make the change the new background (lamp, light)
 #define DETECT_MIN_PEAK    35     // % changed area a pass must reach to count (people stay smaller than cars)

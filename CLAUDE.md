@@ -3,7 +3,7 @@
 See README.md for setup, build and OTA. This file records decisions, the
 current state and what to tune once the device is mounted.
 
-## Status (2026-12-03, firmware v23)
+## Status (2026-12-04, firmware v24)
 
 Working on hardware, updated only over OTA (USB no longer connected):
 
@@ -142,6 +142,13 @@ last; new tunable `min_peak` (default 35%): a crossing whose peak area stays
 under it is logged "too small (person?)" and not counted. The empty-lane
 snapshot is now taken right after each exposure lock (hourly), not on its
 own timer (it came just before the relock, at the old exposure).
+v24 (2026-12-04): `EXPOSURE_ADJUST_MS` 15 s -> 5 s. Exposure logs of
+12-03/04: hourly relocks settle by the 2nd-3rd second (e.g. 107 70 44 44),
+boots by the 4th (19 28 40 54 63 63); detection was blind 15 s each time.
+Night locks 15:17-03:17 UTC all read gray 5 (lamp off, frame black). The
+user repositioned the camera ~08:48 UTC 12-04 to show only the road, no
+sky; the exposure locked at 08:38 (old view) stays until the next hourly
+relock or a restart.
 
 ## Decisions
 
