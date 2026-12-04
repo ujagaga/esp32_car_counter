@@ -1,5 +1,6 @@
 APP_TITLE = "Car Counter"
 ADMIN_EMAIL = "admin@email.com"                 # Seeded as the first admin account
+AUTO_APPROVE_DOMAIN = ""                        # e.g. "example.com": its users are approved without an admin
 
 SMTP_SERVER = "your smtp server"                # STARTTLS
 SMTP_PORT = 587

@@ -355,6 +355,12 @@ def oauth2callback():
         return back_to_login("Sign-in failed. Please try again.")
 
     user = database.get_user(g.db, email=email)
+    domain = getattr(appsettings, 'AUTO_APPROVE_DOMAIN', '')
+    if domain and email.lower().endswith('@' + domain.lower()):
+        if not user:
+            database.add_user(g.db, email, None, picture)
+        database.approve_user(g.db, email)
+        user = database.get_user(g.db, email=email)
     if not user:
         register(email, picture)
         return back_to_login("Registration sent. You will get an email once an administrator approves it.")

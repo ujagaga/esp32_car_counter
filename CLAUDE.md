@@ -148,7 +148,15 @@ boots by the 4th (19 28 40 54 63 63); detection was blind 15 s each time.
 Night locks 15:17-03:17 UTC all read gray 5 (lamp off, frame black). The
 user repositioned the camera ~08:48 UTC 12-04 to show only the road, no
 sky; the exposure locked at 08:38 (old view) stays until the next hourly
-relock or a restart.
+relock or a restart. New view (final, user's choice): tilted down, bottom of
+the wall in the top ~40% (wall/road line slopes ~7°, 39% left -> 54% right),
+road below; right third dark (garage). Camera rotated so entering cars move
+left -> right (Mirror stays off). A passing car should fill the whole frame
+and cross in a couple of seconds; weather, daylight and the tree no longer
+reach the picture. The user keeps this framing: tilting up would bring
+daylight back into auto exposure. Next: after v24 is installed, review real
+passes before changing tunables (rev 4 still on the device; settle_frames 60
+and timeout 20000 were for the old far-and-slow view).
 
 ## Decisions
 
