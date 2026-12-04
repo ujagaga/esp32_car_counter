@@ -10,6 +10,9 @@ Users sign in with Google and wait for approval. Every admin gets an email
 with a one-click approval link; the user gets an email once approved. Levels:
 `0` pending, `1` user, `2` admin. `ADMIN_EMAIL` is seeded as the first admin.
 Admins approve, promote and remove users at `/manage_users`.
+If `AUTO_APPROVE_DOMAIN` is set (e.g. `"example.com"`), users whose email
+ends with `@example.com` are approved at sign-in without admin approval or
+emails; a removed user from that domain is approved again on the next sign-in.
 
 In debug mode (`application.debug`), `/login` signs you in as
 `local@localhost` with admin rights, without Google.
