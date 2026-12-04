@@ -132,8 +132,8 @@ static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0, still = 0;
   int frames = 0, minX = 0, maxX = 0, peakArea = 0, endArea = 0;  // per-pass stats for the log
-  uint32_t startedAt = 0, lastSnap = 0, exposureAt = 0;
-  bool adjusting = false;
+  uint32_t startedAt = 0, lastSnap = 0, exposureAt = 0, lastEmpty = 0;
+  bool adjusting = false, relock = true;
   char exposureLog[100] = "";  // mean gray each second while auto exposure runs
   uint32_t exposureSamples = 0;
   while (true) {
@@ -149,11 +149,12 @@ static void detectTask(void *) {
       continue;
     }
 
-    // Exposure follows the daylight only between passes; locked, a passing car
-    // cannot brighten or darken the whole picture.
-    if (!active && !adjusting && (!exposureAt || millis() - exposureAt >= EXPOSURE_INTERVAL_MS)) {
+    // Exposure is set at boot and right after each pass, so it matches the
+    // light cars pass in (at night the lamp is still on after a pass); locked,
+    // a passing car cannot brighten or darken the whole picture.
+    if (!active && !adjusting && relock) {
       CAM_AutoExposure(true);
-      adjusting = true; exposureAt = millis(); exposureSamples = 0; exposureLog[0] = 0;
+      adjusting = true; relock = false; exposureAt = millis(); exposureSamples = 0; exposureLog[0] = 0;
     }
     if (adjusting) {
       // Mean gray of the checked rows once per second, to see how long exposure takes to settle.
@@ -169,8 +170,10 @@ static void detectTask(void *) {
         CAM_AutoExposure(false);
         adjusting = false;
         LOG_printf("Detect: exposure locked; gray each 1 s:%s", exposureLog);
-        keep(0);  // empty lane with the exposure detection will use
-        publish(1, "empty lane");
+        if (!lastEmpty || millis() - lastEmpty >= EMPTY_LANE_GAP_MS) {
+          keep(0);  // empty lane with the exposure detection will use
+          if (publish(1, "empty lane")) lastEmpty = millis();
+        }
       }
       memcpy(background, gray, pixels);
       memcpy(previous, gray, pixels);
@@ -193,6 +196,17 @@ static void detectTask(void *) {
     bool motion = changed * 100 >= minChanged;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
     int area = changed * 100 / ((uint32_t)(height - top) * width);
+
+    // The lamp switching on or off changes nearly every pixel in one frame:
+    // take the new light as background and keep tracking. Against the old
+    // light the whole frame stays changed and hides the car's position.
+    // A pass in progress keeps its start and farthest points.
+    int movedArea = moved * 100 / ((uint32_t)(height - top) * width);
+    if (movedArea >= DETECT_LIGHT_STEP) {
+      memcpy(background, gray, pixels);
+      LOG_printf("Detect: light changed (%d%% of pixels); background reset", movedArea);
+      continue;
+    }
 
     if (!active) {
       if (motion) {
@@ -224,7 +238,7 @@ static void detectTask(void *) {
       ++quiet;
     }
     if (!motion && quiet >= tunables[END_FRAMES].value) {
-      active = false;
+      active = false; relock = true;
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
       int reached;
@@ -246,7 +260,7 @@ static void detectTask(void *) {
       // A car may have crossed before it (the lamp switches on during a pass),
       // so the pass is still judged by the farthest points reached.
       const char *reason = settled ? "scene settled" : "motion too long";
-      active = false;
+      active = false; relock = true;
       memcpy(background, gray, pixels);
       int reached;
       const char *result;

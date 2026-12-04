@@ -166,6 +166,28 @@ the log line adds `x <min>-<max>%, area max`, and the result. Risk: a car
 maneuvering in view (e.g. 14:17 "5% -> 44%" over 14 s) may now count. If
 the lamp still causes misses: detect its brightness step and rebase, or
 track frame-to-frame change instead of change against the background.
+v25 checked 15:30-16:45 UTC: not enough. Night lock reads gray 4 (lamp
+off); the lamp on makes the whole frame differ from that dark background,
+so every pass showed x ~35-49% (mean column stuck mid-frame), area 89-100%,
+"not a crossing"; only 15:52 counted. Each car = two events ~17 s apart
+(lamp on with the car, then lamp off). v26: a frame where at least
+`DETECT_LIGHT_STEP` (80, config.h) % of checked pixels changed since the
+previous frame is a lamp switch: it becomes the background at once and is
+logged `Detect: light changed (<n>% of pixels); background reset`; a pass
+in progress keeps its start/min/max. Risk: a close fast car changing that
+much in one frame would rebase mid-pass; a lamp that ramps over several
+frames (each under 80%) would still leave a changed frame. Check the logged
+percentages and tune the constant.
+v26 also (user's idea): no hourly exposure relock; auto exposure runs at
+boot and after every pass end (counted or not, incl. "scene settled" /
+"motion too long"), so at night it locks with the lamp still on (lamp-lit
+wall read gray 60-70 at the dark lock; on ~25 s). `EXPOSURE_INTERVAL_MS`
+removed; the empty-lane snapshot is sent at most every `EMPTY_LANE_GAP_MS`
+(1 h). Lamp switches (light step) do not trigger a relock. Risks: detection
+is blind 5 s after each pass (a car right behind is missed); with no pass
+for hours, exposure stays as last set (e.g. lamp-lit night exposure into
+the morning daylight); daylight drift usually ends in "scene settled",
+which relocks.
 
 ## Decisions
 
