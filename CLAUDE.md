@@ -157,6 +157,15 @@ reach the picture. The user keeps this framing: tilting up would bring
 daylight back into auto exposure. Next: after v24 is installed, review real
 passes before changing tunables (rev 4 still on the device; settle_frames 60
 and timeout 20000 were for the old far-and-slow view).
+v25 (2026-12-04): dusk cars 15:11 and 15:16 UTC were missed: exposure
+locked dark at 14:59 (gray 15), the lamp switched on mid-pass, the lit frame
+stayed changed and the pass ended "scene settled" (87% -> 45%), which never
+counted. Now "scene settled" and "motion too long" also judge direction by
+the farthest columns reached (same rule as a normal end, incl. `min_peak`);
+the log line adds `x <min>-<max>%, area max`, and the result. Risk: a car
+maneuvering in view (e.g. 14:17 "5% -> 44%" over 14 s) may now count. If
+the lamp still causes misses: detect its brightness step and rebase, or
+track frame-to-frame change instead of change against the background.
 
 ## Decisions
 

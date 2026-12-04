@@ -110,6 +110,24 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
   return true;
 }
 
+// Direction by the farthest point reached, not the last one: an entering car
+// fades into the dark garage area, so its last frames show only what is left
+// near the camera. Counts the pass; returns whether it was counted.
+static bool judge(int startX, int minX, int maxX, int peakArea, int &reached, const char *&result) {
+  int travel = tunables[TRAVEL].value, right = maxX - startX, left = startX - minX;
+  reached = right >= left ? maxX : minX;
+  result = "not a crossing";
+  if (max(right, left) < travel || right == left) return false;
+  if (peakArea < tunables[MIN_PEAK].value) {
+    result = "too small (person?)";
+    return false;
+  }
+  bool entering = right > left;
+  result = entering ? "car entering" : "car leaving";
+  COUNTER_adjust(entering ? -1 : 1);
+  return true;
+}
+
 static void detectTask(void *) {
   bool active = false;
   int startX = 0, lastX = 0, quiet = 0, still = 0;
@@ -209,23 +227,9 @@ static void detectTask(void *) {
       active = false;
       LOG_printf("Detect: %lu ms, %d frames, x %d-%d%%, area max %d%%, end %d%%",
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
-      // Direction by the farthest point reached, not the last one: an entering
-      // car fades into the dark garage area, so its last frames show only
-      // what is left near the camera.
-      int travel = tunables[TRAVEL].value, right = maxX - startX, left = startX - minX;
-      int reached = right >= left ? maxX : minX;
-      const char *result = "not a crossing";
-      bool counted = false;
-      if (max(right, left) >= travel && right != left) {
-        if (peakArea < tunables[MIN_PEAK].value) {
-          result = "too small (person?)";
-        } else {
-          bool entering = right > left;
-          result = entering ? "car entering" : "car leaving";
-          COUNTER_adjust(entering ? -1 : 1);
-          counted = true;
-        }
-      }
+      int reached;
+      const char *result;
+      bool counted = judge(startX, minX, maxX, peakArea, reached, result);
       LOG_printf("Detect: %d%% -> %d%%, %s", startX, reached, result);
       // A counted pass always gets snapshots, so every count can be checked.
       if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
@@ -239,15 +243,20 @@ static void detectTask(void *) {
     bool settled = still >= tunables[SETTLE_FRAMES].value;
     if (active && (settled || millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value)) {
       // Something changed for good (light, moved camera): adopt it as background.
+      // A car may have crossed before it (the lamp switches on during a pass),
+      // so the pass is still judged by the farthest points reached.
       const char *reason = settled ? "scene settled" : "motion too long";
       active = false;
       memcpy(background, gray, pixels);
-      LOG_printf("Detect: %s after %lu ms, %d%% -> %d%%; background reset", reason,
-                 (unsigned long)(millis() - startedAt), startX, lastX);
-      if (!lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
+      int reached;
+      const char *result;
+      bool counted = judge(startX, minX, maxX, peakArea, reached, result);
+      LOG_printf("Detect: %s after %lu ms, %d%% -> %d%%, x %d-%d%%, area max %d%%; background reset; %s",
+                 reason, (unsigned long)(millis() - startedAt), startX, lastX, minX, maxX, peakArea, result);
+      if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
         char label[120];
-        snprintf(label, sizeof(label), "%s, %d%% -> %d%%; %d frames, area max %d%%, last %d%%",
-                 reason, startX, lastX, frames, peakArea, area);
+        snprintf(label, sizeof(label), "%s, %d%% -> %d%%, %s; %d frames, area max %d%%, last %d%%",
+                 reason, startX, reached, result, frames, peakArea, area);
         keep(2);
         if (publish(3, label)) lastSnap = millis();
       }

@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 24
+#define FIRMWARE_VERSION 25
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
