@@ -39,6 +39,8 @@ csrf = CSRFProtect(application)
 CLIENT_SECRETS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "client_secret.json")
 google = None if application.debug else ManualGoogleOAuth(CLIENT_SECRETS_FILE)
 
+DEVICE_LABELS = {"camera": "Camera module", "laser": "Laser counter"}
+
 
 def safe_url_for(endpoint, **values):
     """On CGI hosting Flask's url_for prefixes the script path; strip it."""
@@ -92,6 +94,19 @@ def approve_and_notify(email, approval_token=None):
     return True
 
 
+def identify_device(body):
+    """Distinguishes 'camera' vs 'laser' module uploads; older camera firmware omits 'device'."""
+    explicit = body.get('device') if 'device' in body else body.get('module')
+    if explicit is not None:
+        if not isinstance(explicit, str) or explicit not in DEVICE_LABELS:
+            raise ValueError("Unknown device; expected 'camera' or 'laser'")
+        return explicit
+    settings = body.get('settings')
+    if isinstance(settings, dict) and 'laser' in settings:
+        return 'laser'
+    return 'camera'
+
+
 @application.before_request
 def before_request():
     g.db = database.open_db()
@@ -108,23 +123,28 @@ def index():
     user = current_user()
     if not user:
         return redirect(safe_url_for('login'))
-    return render('home.html', user=user)
+    return render('home.html', user=user, device_labels=DEVICE_LABELS)
 
 
 @application.route('/api/count', methods=['GET'])
 def get_count():
     if not current_user():
         return jsonify(error="Sign in required"), 401
+    devices = {
+        dev_id: {"free": dev["free"], "updated_at": dev["updated_at"]}
+        for dev_id, dev in database.get_devices(g.db).items()
+    }
     # Server time lets the page judge how old the update is without trusting the viewer's clock.
-    return jsonify({"free": None, "updated_at": None, **(database.get_count(g.db) or {}), "now": int(time.time())})
+    return jsonify({"free": None, "updated_at": None, "device": None,
+                    **(database.get_count(g.db) or {}), "devices": devices, "now": int(time.time())})
 
 
 @application.route('/api/count', methods=['POST'])
 @csrf.exempt
 def post_count():
-    """Device upload: Authorization: Bearer <DEVICE_TOKEN>, JSON body {"free": <int>} plus, from
-    firmware v15, "rev" (settings revision applied), "settings" (when they changed) and
-    "log"/"status" (when asked). The reply carries settings to apply and a log request."""
+    """Device upload: Authorization: Bearer <DEVICE_TOKEN>, JSON body {"free": <int>, "device": "camera"|"laser"}
+    plus "rev" (settings revision applied), "settings" (when they changed) and "log"/"status" (when asked).
+    Older camera firmware omits "device" and defaults to "camera"."""
     auth = request.headers.get('Authorization', '')
     if not hmac.compare_digest(auth.encode(), f"Bearer {appsettings.DEVICE_TOKEN}".encode()):
         return jsonify(error="Forbidden"), 403
@@ -132,12 +152,17 @@ def post_count():
     free = body.get('free') if isinstance(body, dict) else None
     if not isinstance(free, int) or isinstance(free, bool) or not 0 <= free <= 999:
         return jsonify(error='Expected JSON {"free": <integer 0-999>}'), 400
-    database.set_count(g.db, free)
+    try:
+        device_id = identify_device(body)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    database.set_count(g.db, free, device_id)
     reply = database.get_count(g.db)
     if not isinstance(body.get('rev'), int) or isinstance(body['rev'], bool):  # older firmware
         return jsonify(reply)
 
-    device = database.get_device(g.db)
+    device = database.get_device(g.db, device_id)
     now = int(time.time())
     changes = {"device_rev": body['rev']}
     if isinstance(body.get('settings'), dict):
@@ -149,10 +174,10 @@ def post_count():
         device['want_log'] = 0
         device['log_at'] = now
         if isinstance(status, dict) and isinstance(status.get('uptime_s'), int):
-            database.add_log_lines(g.db, body['log'], status['uptime_s'], now)
+            database.add_log_lines(g.db, body['log'], status['uptime_s'], now, device_id)
     if body['rev'] == device['rev'] and device['pending'] is not None:
         changes['pending'] = None  # applied; drop it, it may hold a Wi-Fi password
-    database.update_device(g.db, **changes)
+    database.update_device(g.db, device_id, **changes)
 
     reply['rev'] = device['rev']
     if body['rev'] != device['rev'] and device['pending']:
@@ -223,6 +248,15 @@ DETECT_FIELDS = [
     ("settle_frames", "Still frames that adopt a change (light)", 2, 100),
     ("min_peak", "Peak changed area to count (%, people are smaller)", 1, 100),
 ]
+LASER_FIELDS = [
+    ("threshold_mm", "Detection distance threshold (mm)", 200, 4000),
+    ("min_dist_mm", "Minimum valid distance (mm)", 0, 1000),
+    ("hysteresis_mm", "Release hysteresis (mm)", 0, 1000),
+    ("min_overlap_ms", "Min simultaneous overlap for car (ms)", 20, 5000),
+    ("clear_ms", "Sensor clear hold time (ms)", 0, 2000),
+    ("timeout_ms", "Crossing timeout (ms)", 2000, 120000),
+    ("invert", "Direction (0 = A->B enters, 1 = B->A enters)", 0, 1),
+]
 WIFI_MODES = {"station": "Station + setup AP", "station_only": "Station only (setup AP after 5 min offline)",
               "ap": "Access point only"}
 
@@ -243,14 +277,26 @@ def form_changes(form, reported, free):
     wanted = {
         "capacity": number("capacity", 1, 99),
         "colors": [int(form.get(f"color{i}", '')[1:], 16) for i in range(3)],
-        "camera": {key: (1 if f"camera.{key}" in form else 0) if (low, high) == (0, 1)
-                   else number(f"camera.{key}", low, high)
-                   for key, _, low, high in CAMERA_FIELDS if key in reported.get("camera", {})},
-        "detect": {key: number(f"detect.{key}", low, high)
-                   for key, _, low, high in DETECT_FIELDS if key in reported.get("detect", {})},
         "wifi": {"mode": form.get("wifi.mode"), "ssid": form.get("wifi.ssid", '')},
         "upload": {"url": form.get("upload.url", '').strip()},
     }
+    if "camera" in reported:
+        wanted["camera"] = {
+            key: (1 if f"camera.{key}" in form else 0) if (low, high) == (0, 1)
+            else number(f"camera.{key}", low, high)
+            for key, _, low, high in CAMERA_FIELDS if key in reported.get("camera", {})
+        }
+    if "detect" in reported:
+        wanted["detect"] = {
+            key: number(f"detect.{key}", low, high)
+            for key, _, low, high in DETECT_FIELDS if key in reported.get("detect", {})
+        }
+    if "laser" in reported:
+        wanted["laser"] = {
+            key: number(f"laser.{key}", low, high)
+            for key, _, low, high in LASER_FIELDS if key in reported.get("laser", {})
+        }
+
     if wanted["wifi"]["mode"] not in WIFI_MODES or len(wanted["wifi"]["ssid"]) > 32:
         raise ValueError("Invalid Wi-Fi mode or SSID")
     url = wanted["upload"]["url"]
@@ -283,7 +329,12 @@ def device_page():
     user = admin_user()
     if not user:
         return redirect(safe_url_for('index'))
-    device = database.get_device(g.db)
+    devices = database.get_devices(g.db)
+    device_id = request.args.get('id')
+    if device_id not in DEVICE_LABELS:
+        # Pick the most recently seen module, defaulting to camera.
+        device_id = max(devices, key=lambda k: devices[k]["updated_at"] or 0)
+    device = devices[device_id]
     # The form shows the device's values with not yet applied changes on top.
     shown = json.loads(json.dumps(device["reported"] or {}))
     for key, value in (device["pending"] or {}).items():
@@ -292,25 +343,31 @@ def device_page():
                                               if name not in ("password", "token")})
         elif key != "free":
             shown[key] = value
-    return render('device.html', user=user, device=device, shown=shown, count=database.get_count(g.db) or {},
-                  camera_fields=CAMERA_FIELDS, frame_sizes=FRAME_SIZES, detect_fields=DETECT_FIELDS,
-                  wifi_modes=WIFI_MODES, when=lambda ts: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(ts)))
+    device_free = device["free"] if device["free"] is not None else (database.get_count(g.db) or {}).get("free")
+    return render('device.html', user=user, device_id=device_id, device_labels=DEVICE_LABELS,
+                  devices=devices, device=device, shown=shown, device_free=device_free,
+                  now=int(time.time()), camera_fields=CAMERA_FIELDS, frame_sizes=FRAME_SIZES,
+                  detect_fields=DETECT_FIELDS, laser_fields=LASER_FIELDS, wifi_modes=WIFI_MODES,
+                  when=lambda ts: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(ts)))
 
 
 @application.route('/device', methods=['POST'])
 def device_post():
     if not admin_user():
         return redirect(safe_url_for('index'))
-    device = database.get_device(g.db)
+    device_id = request.form.get('device_id', 'camera')
+    if device_id not in DEVICE_LABELS:
+        device_id = 'camera'
+    device = database.get_device(g.db, device_id)
     if request.form.get('action') == 'request_log':
-        database.update_device(g.db, want_log=1)
+        database.update_device(g.db, device_id, want_log=1)
         flash("Log requested; it arrives after the device's next upload (within 3 min).")
     elif device["reported"]:
         try:
             changes = form_changes(request.form, device["reported"], int(request.form.get("free_shown", '')))
         except ValueError as error:
             flash(f"Not saved: {error}")
-            return redirect(safe_url_for('device_page'))
+            return redirect(safe_url_for('device_page', id=device_id))
         if not changes and not device["pending"]:
             flash("No changes.")
         else:
@@ -319,10 +376,10 @@ def device_post():
                 old = (device["pending"] or {}).get(section, {}).get(secret)
                 if old and secret not in changes.get(section, {}):
                     changes.setdefault(section, {})[secret] = old
-            database.update_device(g.db, rev=device["rev"] + 1, pending=changes)
+            database.update_device(g.db, device_id, rev=device["rev"] + 1, pending=changes)
             flash("Saved. The device applies it after its next upload (within 3 min). New Wi-Fi or upload "
                   "settings are undone on the device if no upload works with them for 10 min.")
-    return redirect(safe_url_for('device_page'))
+    return redirect(safe_url_for('device_page', id=device_id))
 
 
 @application.route('/login')

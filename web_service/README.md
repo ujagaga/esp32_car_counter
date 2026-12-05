@@ -24,12 +24,10 @@ The device uploads the count whenever it changes:
 ```sh
 curl -X POST https://<your-host>/api/count \
   -H "Authorization: Bearer <DEVICE_TOKEN>" \
-  -H "Content-Type: application/json" -d '{"free": 3}'
+  -H "Content-Type: application/json" -d '{"device": "laser", "free": 3}'
 ```
 
-Returns `{"free": 3, "updated_at": <unix time>}`; 403 for a wrong token, 400
-for a body that is not `{"free": <integer 0-999>}`. The update time is when
-the server received the value.
+`"device"` identifies the module (`"camera"` or `"laser"`; omitted defaults to `"camera"` for older camera firmware). Returns `{"free": 3, "updated_at": <unix time>, "device": "laser"}`; 403 for a wrong token, 400 for an invalid body or unknown device. The update time is when the server received the value.
 
 From firmware v15 the body also has `"rev"` (the settings revision the device
 has applied), `"settings"` (its current settings, only when they changed) and,

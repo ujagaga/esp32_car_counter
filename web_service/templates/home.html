@@ -4,22 +4,40 @@
   <p>Free parking spaces</p>
   <div id="free" role="status">–</div>
   <p><span id="dot" class="dot offline"></span><span id="updated">No update from the device yet</span></p>
+  <p id="source" class="hint"></p>
+  <div id="modules" class="modules"></div>
 </section>
 <script>
+const LABELS = {{ device_labels | tojson }};
+function formatAge(age){
+  return age<60?'just now':age<3600?Math.floor(age/60)+' min ago':age<86400?Math.floor(age/3600)+' h ago':Math.floor(age/86400)+' days ago';
+}
 async function poll(){
   try{
     const r=await fetch('{{ url_for("get_count") }}',{cache:'no-store'});
     if(r.status===401){location.reload();return;}
     const s=await r.json();
-    // The device uploads at least every 3 minutes; older than 7 means it does not reach the site.
+    // Devices upload at least every 3 minutes; older than 7 means they do not reach the site.
     document.getElementById('dot').className='dot '+(s.updated_at!==null&&s.now-s.updated_at<=420?'online':'offline');
     if(s.free!==null){
       const el=document.getElementById('free');
       el.textContent=s.free;el.className=s.free>2?'green':s.free>0?'orange':'red';
-      const age=s.now-s.updated_at;
-      const ago=age<60?'just now':age<3600?Math.floor(age/60)+' min ago':age<86400?Math.floor(age/3600)+' h ago':Math.floor(age/86400)+' days ago';
-      document.getElementById('updated').textContent='Updated '+new Date(s.updated_at*1000).toLocaleString()+' ('+ago+')';
+      document.getElementById('updated').textContent='Updated '+new Date(s.updated_at*1000).toLocaleString()+' ('+formatAge(s.now-s.updated_at)+')';
+      document.getElementById('source').textContent=s.device?'Source: '+(LABELS[s.device]||s.device):'';
     }
+    const list=[];
+    for(const [id,label] of Object.entries(LABELS)){
+      const d=(s.devices||{})[id];
+      if(!d||d.updated_at===null)continue;
+      const online=s.now-d.updated_at<=420;
+      const item=document.createElement('span');
+      item.className='module-pill';
+      const dot=document.createElement('span');
+      dot.className='dot '+(online?'online':'offline');
+      item.append(dot,document.createTextNode(label+': '+d.free+' ('+formatAge(s.now-d.updated_at)+')'));
+      list.push(item);
+    }
+    document.getElementById('modules').replaceChildren(...list);
   }catch(e){}
   setTimeout(poll,10000);
 }

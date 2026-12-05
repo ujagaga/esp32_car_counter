@@ -9,6 +9,8 @@ import appsettings
 
 db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), appsettings.DB_NAME)
 
+DEVICE_IDS = ("camera", "laser")
+
 
 def open_db():
     connection = sqlite3.connect(db_path)
@@ -18,6 +20,10 @@ def open_db():
 
 def close_db(connection):
     connection.close()
+
+
+def _column_names(connection, table: str) -> set[str]:
+    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
 
 
 def setup_initial_db():
@@ -40,21 +46,25 @@ def setup_initial_db():
             """)
             connection.execute("INSERT INTO users (email, authorized) VALUES (?, 2)",
                                (appsettings.ADMIN_EMAIL,))
-        # Single row: the last count the device uploaded and when (Unix time, UTC).
+        # Single row: the latest count uploaded by whichever module reported most recently.
         connection.execute("""
             CREATE TABLE IF NOT EXISTS count (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 free INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
+                updated_at INTEGER NOT NULL,
+                device TEXT NOT NULL DEFAULT 'camera'
             )
         """)
-        # Single row: device settings. `rev` counts admin changes; `pending` holds the
-        # changed fields of `rev` until the device reports it has applied them (it may
-        # hold a Wi-Fi password, so it is cleared then). `reported` is what the device
-        # last said it uses; `log`/`status` are sent when `want_log` asks for them.
+        if "device" not in _column_names(connection, "count"):
+            connection.execute("ALTER TABLE count ADD COLUMN device TEXT NOT NULL DEFAULT 'camera'")
+
+        # Per-module device state ('camera' and 'laser'): each keeps its own count, settings
+        # revision, reported settings, logs, and status.
         connection.execute("""
-            CREATE TABLE IF NOT EXISTS device (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE IF NOT EXISTS devices (
+                id TEXT PRIMARY KEY CHECK (id IN ('camera', 'laser')),
+                free INTEGER,
+                updated_at INTEGER,
                 rev INTEGER NOT NULL DEFAULT 0,
                 pending TEXT,
                 device_rev INTEGER,
@@ -66,48 +76,90 @@ def setup_initial_db():
                 log_at INTEGER
             )
         """)
-        connection.execute("INSERT INTO device (id) VALUES (1) ON CONFLICT(id) DO NOTHING")
+        for device_id in DEVICE_IDS:
+            connection.execute("INSERT INTO devices (id) VALUES (?) ON CONFLICT(id) DO NOTHING", (device_id,))
+
+        # One-time migration from legacy single-device table (`device`, id = 1) into `devices` ('camera').
+        legacy_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='device'").fetchone()
+        if legacy_exists:
+            cam = connection.execute("SELECT * FROM devices WHERE id = 'camera'").fetchone()
+            legacy = connection.execute("SELECT * FROM device WHERE id = 1").fetchone()
+            cnt = connection.execute("SELECT free, updated_at FROM count WHERE id = 1").fetchone()
+            if (legacy and cam and cam["reported"] is None and cam["log"] is None
+                    and cam["rev"] == 0 and cam["device_rev"] is None):
+                connection.execute("""
+                    UPDATE devices SET
+                        free = ?, updated_at = ?, rev = ?, pending = ?, device_rev = ?,
+                        reported = ?, reported_at = ?, want_log = ?, log = ?, status = ?, log_at = ?
+                    WHERE id = 'camera'
+                """, (
+                    cnt["free"] if cnt else None,
+                    cnt["updated_at"] if cnt else None,
+                    legacy["rev"], legacy["pending"], legacy["device_rev"],
+                    legacy["reported"], legacy["reported_at"], legacy["want_log"],
+                    legacy["log"], legacy["status"], legacy["log_at"],
+                ))
+
         # Device log lines collected for tuning; `at` is Unix time (UTC) estimated from the uptime.
         connection.execute("""
             CREATE TABLE IF NOT EXISTS log_lines (
                 at INTEGER NOT NULL,
-                line TEXT NOT NULL UNIQUE
+                line TEXT NOT NULL UNIQUE,
+                device TEXT NOT NULL DEFAULT 'camera'
             )
         """)
+        if "device" not in _column_names(connection, "log_lines"):
+            connection.execute("ALTER TABLE log_lines ADD COLUMN device TEXT NOT NULL DEFAULT 'camera'")
         connection.commit()
     finally:
         close_db(connection)
 
 
 def get_count(connection):
-    row = connection.execute("SELECT free, updated_at FROM count WHERE id = 1").fetchone()
+    row = connection.execute("SELECT free, updated_at, device FROM count WHERE id = 1").fetchone()
     return dict(row) if row else None
 
 
-def set_count(connection, free: int):
+def set_count(connection, free: int, device_id: str = "camera"):
+    now = int(time.time())
     connection.execute(
-        "INSERT INTO count (id, free, updated_at) VALUES (1, ?, ?) "
-        "ON CONFLICT(id) DO UPDATE SET free = excluded.free, updated_at = excluded.updated_at",
-        (free, int(time.time())))
+        "INSERT INTO count (id, free, updated_at, device) VALUES (1, ?, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET free = excluded.free, updated_at = excluded.updated_at, "
+        "device = excluded.device",
+        (free, now, device_id))
+    connection.execute(
+        "UPDATE devices SET free = ?, updated_at = ? WHERE id = ?",
+        (free, now, device_id))
     connection.commit()
 
 
-def get_device(connection):
-    device = dict(connection.execute("SELECT * FROM device WHERE id = 1").fetchone())
+def _decode_device(row):
+    device = dict(row)
     for name in ("pending", "reported", "status"):
         device[name] = json.loads(device[name]) if device[name] else None
     return device
 
 
-def update_device(connection, **fields):
-    """Columns to set; dict values of pending/reported/status are stored as JSON."""
+def get_device(connection, device_id: str = "camera"):
+    row = connection.execute("SELECT * FROM devices WHERE id = ?", (device_id,)).fetchone()
+    return _decode_device(row) if row else None
+
+
+def get_devices(connection):
+    rows = connection.execute("SELECT * FROM devices").fetchall()
+    return {row["id"]: _decode_device(row) for row in rows}
+
+
+def update_device(connection, device_id: str, **fields):
+    """Columns to set for one device; dict values of pending/reported/status are stored as JSON."""
     values = {name: json.dumps(value) if isinstance(value, dict) else value for name, value in fields.items()}
-    connection.execute(f"UPDATE device SET {', '.join(f'{name} = ?' for name in values)} WHERE id = 1",
-                       tuple(values.values()))
+    connection.execute(f"UPDATE devices SET {', '.join(f'{name} = ?' for name in values)} WHERE id = ?",
+                       (*values.values(), device_id))
     connection.commit()
 
 
-def add_log_lines(connection, log: str, uptime_s: int, now: int):
+def add_log_lines(connection, log: str, uptime_s: int, now: int, device_id: str = "camera"):
     """Stores new "[<uptime s>] text" or (firmware v21, clock set) "[03 Dec 11:12:13] text" (UTC)
     lines of a device log; keeps 30 days."""
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -123,7 +175,8 @@ def add_log_lines(connection, log: str, uptime_s: int, now: int):
                 at = calendar.timegm((year - 1, fields[1], fields[0], *fields[2:]))
         else:
             continue
-        connection.execute("INSERT OR IGNORE INTO log_lines (at, line) VALUES (?, ?)", (at, match[0]))
+        connection.execute("INSERT OR IGNORE INTO log_lines (at, line, device) VALUES (?, ?, ?)",
+                           (at, match[0], device_id))
     connection.execute("DELETE FROM log_lines WHERE at < ?", (now - 30 * 86400,))
     connection.commit()
 

@@ -3,27 +3,38 @@
 <label>{{ label }} <input name="{{ name }}" type="number" min="{{ low }}" max="{{ high }}" value="{{ value }}" required></label>
 {% endmacro %}
 {% block content %}
-<h2>Device</h2>
+<div class="device-tabs">
+{% for id, label in device_labels.items() %}
+  {% set d = devices[id] %}
+  <a href="{{ url_for('device_page', id=id) }}" class="tab{% if id == device_id %} active{% endif %}">
+    <span class="dot {{ 'online' if d.updated_at and now - d.updated_at <= 420 else 'offline' }}"></span>{{ label }}
+  </a>
+{% endfor %}
+</div>
+
+<h2>{{ device_labels[device_id] }}</h2>
 {% if device.pending is not none %}
 <p class="notice">Waiting for the device to apply change {{ device.rev }} (it is at {{ device.device_rev if device.device_rev is not none else 'unknown' }}).</p>
 {% endif %}
 {% if not device.reported %}
-<p>The device has not reported its settings yet. That needs firmware v15 or later and one upload.</p>
+<p>This module has not reported its settings yet. That needs one upload from the device.</p>
 {% else %}
-<p class="hint">Values the device reported {{ when(device.reported_at) }}{% if device.pending %}, with your unapplied changes{% endif %}.
+<p class="hint">Values reported {{ when(device.reported_at) }}{% if device.pending %}, with your unapplied changes{% endif %}.
 Changes reach the device with its next upload, within 3 minutes.</p>
 <form method="post" action="{{ url_for('device_post') }}" class="settings">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<input type="hidden" name="free_shown" value="{{ count.free if count.free is not none else 0 }}">
+<input type="hidden" name="device_id" value="{{ device_id }}">
+<input type="hidden" name="free_shown" value="{{ device_free if device_free is not none else 0 }}">
 
 <details open><summary>Count and LEDs</summary>
-{{ number("free", "Free spaces now", count.free if count.free is not none else 0, 0, 99) }}
+{{ number("free", "Free spaces now", device_free if device_free is not none else 0, 0, 99) }}
 {{ number("capacity", "Number of spaces (saving a change resets the count)", shown.capacity, 1, 99) }}
 {% for label in ["More than 2 free", "2 or 1 free", "Full"] %}
 <label>LED: {{ label }} <input name="color{{ loop.index0 }}" type="color" value="#{{ '%06x' % shown.colors[loop.index0] }}"></label>
 {% endfor %}
 </details>
 
+{% if "camera" in shown %}
 <details><summary>Camera</summary>
 {% if not shown.camera %}<p>The camera was not running when the device reported.</p>{% endif %}
 {% for key, label, low, high in camera_fields if key in shown.camera %}
@@ -34,10 +45,23 @@ Changes reach the device with its next upload, within 3 minutes.</p>
 {% else %}{{ number("camera." ~ key, label, shown.camera[key], low, high) }}{% endif %}
 {% endfor %}
 </details>
+{% endif %}
 
-<details><summary>Detection</summary>
+{% if "detect" in shown %}
+<details><summary>Camera Detection</summary>
 {% for key, label, low, high in detect_fields if key in shown.detect %}{{ number("detect." ~ key, label, shown.detect[key], low, high) }}{% endfor %}
 </details>
+{% endif %}
+
+{% if "laser" in shown %}
+<details open><summary>Laser Sensors (2× TOF400)</summary>
+{% for key, label, low, high in laser_fields if key in shown.laser %}
+{% if key == "invert" %}
+<label>Direction <select name="laser.invert"><option value="0"{% if not shown.laser.invert %} selected{% endif %}>A → B enters (−1), B → A leaves (+1)</option><option value="1"{% if shown.laser.invert %} selected{% endif %}>B → A enters (−1), A → B leaves (+1)</option></select></label>
+{% else %}{{ number("laser." ~ key, label, shown.laser[key], low, high) }}{% endif %}
+{% endfor %}
+</details>
+{% endif %}
 
 <details><summary>Wi-Fi and upload</summary>
 <p class="hint">If no upload works with new values for 10 minutes, the device goes back to the previous ones.</p>
@@ -54,6 +78,7 @@ Changes reach the device with its next upload, within 3 minutes.</p>
 <h2>Log</h2>
 <form method="post" action="{{ url_for('device_post') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="device_id" value="{{ device_id }}">
 <button name="action" value="request_log"{% if device.want_log %} disabled{% endif %}>{{ 'Log requested…' if device.want_log else 'Request log' }}</button>
 </form>
 {% if device.log_at %}

@@ -2,3 +2,8 @@
 /car_counter/build/*
 # Release binary for GitHub OTA (see car_counter/http_client.cpp)
 !/car_counter/build/car_counter.ino.bin
+
+/laser_counter/.cache/
+/laser_counter/build/*
+# Release binary for GitHub OTA (see laser_counter/http_client.cpp)
+!/laser_counter/build/laser_counter.ino.bin
