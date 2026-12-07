@@ -247,6 +247,7 @@ DETECT_FIELDS = [
     ("timeout_ms", "Motion timeout (ms)", 1000, 120000),
     ("settle_frames", "Still frames that adopt a change (light)", 2, 100),
     ("min_peak", "Peak changed area to count (%, people are smaller)", 1, 100),
+    ("min_ms", "Pass duration to count (ms, bikes are faster)", 0, 60000),
 ]
 LASER_FIELDS = [
     ("threshold_mm", "Detection distance threshold (mm)", 200, 4000),

@@ -28,8 +28,9 @@ static Tunable tunables[] = {
   {"timeout_ms", 1000, 120000, DETECT_TIMEOUT_MS},
   {"settle_frames", 2, 100, DETECT_SETTLE_FRAMES},
   {"min_peak", 1, 100, DETECT_MIN_PEAK},
+  {"min_ms", 0, 60000, DETECT_MIN_MS},
 };
-enum { PIXEL_DIFF, TOP, MIN_AREA, TRAVEL, END_FRAMES, TIMEOUT_MS, SETTLE_FRAMES, MIN_PEAK };
+enum { PIXEL_DIFF, TOP, MIN_AREA, TRAVEL, END_FRAMES, TIMEOUT_MS, SETTLE_FRAMES, MIN_PEAK, MIN_MS };
 
 static bool ensure(uint8_t *&buffer, size_t &size, size_t needed) {
   if (needed <= size) return true;
@@ -112,8 +113,8 @@ static bool grab(uint16_t &width, uint16_t &height, bool &resized) {
 
 // Direction by the farthest point reached, not the last one: an entering car
 // fades into the dark garage area, so its last frames show only what is left
-// near the camera. Counts the pass; returns whether it was counted.
-static bool judge(int startX, int minX, int maxX, int peakArea, int &reached, const char *&result) {
+// near the camera. Counts the pass unless `count` is false; returns whether it was counted.
+static bool judge(int startX, int minX, int maxX, int peakArea, uint32_t duration, bool count, int &reached, const char *&result) {
   int travel = tunables[TRAVEL].value, right = maxX - startX, left = startX - minX;
   reached = right >= left ? maxX : minX;
   result = "not a crossing";
@@ -122,7 +123,15 @@ static bool judge(int startX, int minX, int maxX, int peakArea, int &reached, co
     result = "too small (person?)";
     return false;
   }
+  if (duration < (uint32_t)tunables[MIN_MS].value) {
+    result = "too short (bike/person?)";
+    return false;
+  }
   bool entering = right > left;
+  if (!count) {
+    result = entering ? "car entering? not counted (lamp)" : "car leaving? not counted (lamp)";
+    return false;
+  }
   result = entering ? "car entering" : "car leaving";
   COUNTER_adjust(entering ? -1 : 1);
   return true;
@@ -243,7 +252,7 @@ static void detectTask(void *) {
                  (unsigned long)(millis() - startedAt), frames, minX, maxX, peakArea, endArea);
       int reached;
       const char *result;
-      bool counted = judge(startX, minX, maxX, peakArea, reached, result);
+      bool counted = judge(startX, minX, maxX, peakArea, millis() - startedAt, true, reached, result);
       LOG_printf("Detect: %d%% -> %d%%, %s", startX, reached, result);
       // A counted pass always gets snapshots, so every count can be checked.
       if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {
@@ -257,14 +266,15 @@ static void detectTask(void *) {
     bool settled = still >= tunables[SETTLE_FRAMES].value;
     if (active && (settled || millis() - startedAt > (uint32_t)tunables[TIMEOUT_MS].value)) {
       // Something changed for good (light, moved camera): adopt it as background.
-      // A car may have crossed before it (the lamp switches on during a pass),
-      // so the pass is still judged by the farthest points reached.
+      // Such a pass is not counted: with the lamp switching, the mean column
+      // stays mid-frame and cars leaving were counted as entering (2026-12-07
+      // 15:08, 15:28). A missed car costs 1, a wrong direction 2.
       const char *reason = settled ? "scene settled" : "motion too long";
       active = false; relock = true;
       memcpy(background, gray, pixels);
       int reached;
       const char *result;
-      bool counted = judge(startX, minX, maxX, peakArea, reached, result);
+      bool counted = judge(startX, minX, maxX, peakArea, millis() - startedAt, false, reached, result);
       LOG_printf("Detect: %s after %lu ms, %d%% -> %d%%, x %d-%d%%, area max %d%%; background reset; %s",
                  reason, (unsigned long)(millis() - startedAt), startX, lastX, minX, maxX, peakArea, result);
       if (counted || !lastSnap || millis() - lastSnap >= SNAPSHOT_GAP_MS) {

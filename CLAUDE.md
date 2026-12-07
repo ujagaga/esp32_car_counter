@@ -188,6 +188,40 @@ is blind 5 s after each pass (a car right behind is missed); with no pass
 for hours, exposure stays as last set (e.g. lamp-lit night exposure into
 the morning daylight); daylight drift usually ends in "scene settled",
 which relocks.
+2026-12-07 morning: 9 counted, all "car entering"; 8 were cars (peak area
+73-97%), 08:50 UTC was a bicycle (peak 45%, 1.5 s). Real cars since the
+12-04 view change peaked at 69-98%. The user set `min_peak` 60 on `/device`
+the same day. The user suspected the last pass (08:52) too, but its
+snapshots show a car side and fresh wet tire marks on the floor, so a car
+did cross; if it is not in the garage it stopped outside the view.
+End of 12-07: device 14 cars (free 0), real 7. Errors: 12:59 bicycle close
+to the lens counted (peak 72%, 0.9 s); 15:08 and 15:28 cars leaving at dusk
+counted entering (lamp; "scene settled", x stuck 33-56%; 15:28 had no
+"light changed" line, the lamp came on without an 80% one-frame step);
+plus 08:52 or 09:10 (09:10: 13.5 s, reached 44% and came back to 9%). That
+explains 8, one error unexplained. Daylight leaves (14:00, 14:02, 14:41)
+were right, 85% -> 4-13%.
+v27: tunable `min_ms` (default 2000): a crossing shorter than that is
+logged "too short (bike/person?)" and not counted (cars since 12-04:
+2.6-10.5 s, 33+ frames; bikes 0.9-1.5 s, 13-20 frames). A pass ending
+"scene settled" or "motion too long" is never counted (user's choice: a
+miss costs 1, a wrong direction 2); its log says "car entering? not
+counted (lamp)". This undoes v25's counting of those passes, so most
+lamp-lit (dawn/dusk/night) cars go uncounted; 12-07 that dropped 05:40,
+05:59, 07:03, 07:41 (likely real). Next if too many are missed: track
+frame-to-frame change after a light change.
+Exposure check (12-04..07; the first gray of each lock = picture at the
+previous lock in the current light; auto exposure always settles at gray
+42-49): a lamp-lit lock used next morning read 137 (07:03); a lock taken
+in the dark with the lamp off (max exposure) read only 59 when the lamp
+came on (15:34); a 14:02 daylight lock already read 14 by 14:41 dusk.
+So the lamp-lit wall needs about 3x the daylight exposure or more: a
+midday lock would show it at gray ~15 or less and a dark car under
+`pixel_diff` 12 against it. Keep relocking after each pass (or use two
+stored exposures, day and lamp). Lamp-off frames read 4-5 at any
+exposure. Night boots (power returns) always lock at gray ~42 and log
+"light changed" ~16 s later: the lamp is on at every power-up, so the
+lamp and the device likely share the supply that drops at night.
 
 ## Decisions
 

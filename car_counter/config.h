@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 26
+#define FIRMWARE_VERSION 27
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -62,4 +62,5 @@
 #define EXPOSURE_ADJUST_MS   5000     // auto exposure runs at boot and after each pass (at night the lamp is still on) for this long (logs: settled in 2-3 s hourly, 4 s at boot), then exposure and gain stay locked for detection
 #define DETECT_SETTLE_FRAMES 6    // changed but still frames that make the change the new background (lamp, light)
 #define DETECT_MIN_PEAK    35     // % changed area a pass must reach to count (people stay smaller than cars)
+#define DETECT_MIN_MS      2000   // ms a pass must last to count (bikes and people near the camera cross in under 1.5 s, cars 2.6 s or more)
 #define DETECT_LIGHT_STEP  80     // % of checked pixels changed since the previous frame that marks the lamp switching (background reset)
