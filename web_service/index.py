@@ -248,6 +248,7 @@ DETECT_FIELDS = [
     ("settle_frames", "Still frames that adopt a change (light)", 2, 100),
     ("min_peak", "Peak changed area to count (%, people are smaller)", 1, 100),
     ("min_ms", "Pass duration to count (ms, bikes are faster)", 0, 60000),
+    ("edge", "Start zone at each edge (%, lamp passes start mid-frame)", 1, 50),
 ]
 LASER_FIELDS = [
     ("threshold_mm", "Detection distance threshold (mm)", 200, 4000),

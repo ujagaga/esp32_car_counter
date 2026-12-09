@@ -222,6 +222,23 @@ stored exposures, day and lamp). Lamp-off frames read 4-5 at any
 exposure. Night boots (power returns) always lock at gray ~42 and log
 "light changed" ~16 s later: the lamp is on at every power-up, so the
 lamp and the device likely share the supply that drops at night.
+v27 installed 12-07 15:45. Counted nothing: settings rev 7 (15:43, before
+v27 showed `min_ms` on `/device`) set `timeout_ms` 2000, so every pass
+ended "motion too long" after 2 s, which v27 never counts. Rev 8 (queued
+on the server 12-08 08:37 UTC) sets it back to 20000. The device was
+silent from 12-08 06:35 UTC (last report: RSSI -75, uptime 82 min).
+12-09: counted 4 of 6. Missed 07:41 and 08:33 (daylight, no light
+change): the car came in from the left (start 7%), stopped in view ~5 s
+before the turn, the pass ended "scene settled", v27 did not count it; the
+stopped car became background and drove off during the 5 s relock.
+v28: "scene settled"/"motion too long" passes count again; instead every
+pass must start at the edge it enters from: entering start <= `edge`
+(tunable, default 25%), leaving start >= 100 - `edge`, else logged
+"car entering? started mid-frame (lamp?)". Settled/timed-out passes so far:
+cars entering started 5-8%, dusk leaves 75-92%, lamp-only and the wrong
+12-07 15:08/15:28 passes 32-43%. Risk: dusk entering cars that start at
+23-30% (lamp lights with the car) and cars first seen mid-frame (12-07
+14:54, 36%) are missed.
 
 ## Decisions
 
