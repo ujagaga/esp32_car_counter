@@ -239,6 +239,19 @@ cars entering started 5-8%, dusk leaves 75-92%, lamp-only and the wrong
 12-07 15:08/15:28 passes 32-43%. Risk: dusk entering cars that start at
 23-30% (lamp lights with the car) and cars first seen mid-frame (12-07
 14:54, 36%) are missed.
+12-09 ~10:00: the camera view tilted (wall/road line ~40% -> ~55-60%, dark
+diagonal band top left) after a car stopped right at the lens at 09:45;
+no motion was logged 10:00-13:58, so the user's exit ~12:40 was missed.
+12-10: 5 counted, 4 real: 07:16 was no car (all three snapshots empty and
+washed out). Exposure was locked at 06:32 in the dark with the lamp on
+(gray 51); by 07:16 daylight made it 175, the brightening drifted
+17% -> 46% and ended "scene settled", which v28 counts.
+v29: while idle and without motion, if the mean gray of the checked rows
+reaches 1.5x the value at the lock and at least +10, exposure relocks
+(log `Detect: picture brightened <a> -> <b>; relock`). A lamp switch
+(light step) resets that reference instead. Risks: a lamp that ramps on
+over several frames could trigger a relock (5 s blind) as a car arrives;
+a brightening fast enough to raise motion first still makes a pass.
 
 ## Decisions
 

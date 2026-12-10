@@ -150,6 +150,7 @@ static void detectTask(void *) {
   bool adjusting = false, relock = true;
   char exposureLog[100] = "";  // mean gray each second while auto exposure runs
   uint32_t exposureSamples = 0;
+  int lockGray = 0;  // mean gray of the checked rows when exposure was locked (or after a lamp switch)
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
     uint16_t width, height;
@@ -177,7 +178,8 @@ static void detectTask(void *) {
         uint32_t sum = 0;
         for (size_t i = first; i < pixels; ++i) sum += gray[i];
         size_t used = strlen(exposureLog);
-        snprintf(exposureLog + used, sizeof(exposureLog) - used, " %u", (unsigned)(sum / (pixels - first)));
+        lockGray = sum / (pixels - first);
+        snprintf(exposureLog + used, sizeof(exposureLog) - used, " %d", lockGray);
         ++exposureSamples;
       }
       if (millis() - exposureAt >= EXPOSURE_ADJUST_MS) {
@@ -198,10 +200,11 @@ static void detectTask(void *) {
     // and pixels that changed since the previous frame.
     int pixelDiff = tunables[PIXEL_DIFF].value;
     uint16_t top = height * tunables[TOP].value / 100;
-    uint32_t changed = 0, sumX = 0, moved = 0;
+    uint32_t changed = 0, sumX = 0, moved = 0, sumGray = 0;
     for (uint16_t y = top; y < height; ++y)
       for (uint16_t x = 0; x < width; ++x) {
         size_t i = (size_t)y * width + x;
+        sumGray += gray[i];
         if (abs(gray[i] - background[i]) > pixelDiff) { ++changed; sumX += x; }
         if (abs(gray[i] - previous[i]) > pixelDiff) ++moved;
       }
@@ -210,6 +213,7 @@ static void detectTask(void *) {
     bool motion = changed * 100 >= minChanged;
     int x = motion ? (int)(sumX * 100 / changed / width) : 0;
     int area = changed * 100 / ((uint32_t)(height - top) * width);
+    int meanGray = sumGray / ((uint32_t)(height - top) * width);
 
     // The lamp switching on or off changes nearly every pixel in one frame:
     // take the new light as background and keep tracking. Against the old
@@ -218,7 +222,18 @@ static void detectTask(void *) {
     int movedArea = moved * 100 / ((uint32_t)(height - top) * width);
     if (movedArea >= DETECT_LIGHT_STEP) {
       memcpy(background, gray, pixels);
+      lockGray = meanGray;  // the lamp is not daylight: no relock for it
       LOG_printf("Detect: light changed (%d%% of pixels); background reset", movedArea);
+      continue;
+    }
+
+    // Daylight rising on an exposure locked in the dark overexposes the
+    // picture, and the brightening looked like a pass (2026-12-10 07:16, gray
+    // 51 at the lock, 175 after). Relock once it is clearly brighter. Only
+    // while nothing moves: headlights on a dark night lock start a pass instead.
+    if (!active && !motion && meanGray * 2 >= lockGray * 3 && meanGray >= lockGray + 10) {
+      LOG_printf("Detect: picture brightened %d -> %d; relock", lockGray, meanGray);
+      relock = true;
       continue;
     }
 
