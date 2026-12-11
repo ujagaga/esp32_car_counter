@@ -267,6 +267,27 @@ v30: a rise of the mean gray by 5 or more within about a second (compared
 with the value sampled each second) is the lamp: it only moves the relock
 reference, no relock. Daylight rises slowly (12-11 dawn: about 10 levels per
 6 min) and still relocks.
+12-11 (v29/v30): 16 counted entering, 3 leaving, count 0 by evening.
+Exits by day worked (12:23, 14:11); exits with the lamp failed: 14:37 and
+16:02 (car front on the right in snapshots) "not a crossing", x stuck
+37-51% (the lamp ramps on over several frames as the car comes out of the
+garage, no light step, the whole frame differs from the background);
+15:29 an exit counted entering 11% -> 42%; 09:55 a false entry (all
+snapshots empty, light change). v30's rule missed the lamp ramp from gray 5
+(`picture brightened 5 -> 15; relock` at 15:18, 15:19, 15:29).
+v31: night mode = an idle frame with mean gray <= `DETECT_NIGHT_GRAY` (20)
+in the last `DETECT_NIGHT_HOLD_MS` (30 min); logged `Detect: night mode
+(gray n)` / `day mode`, and `motion starts at <x>% (night)`. At night the
+position is the mean column of pixels changed since the previous frame
+(moving edges), only on frames where those reach `min_area`; start -1 =
+no moving edge yet (never counted). Day tracking is unchanged. The
+brightened relock now needs the brighter idle picture to last
+`DETECT_BRIGHT_HOLD_MS` (90 s; the lamp is on ~25-40 s); v30's rise rule
+removed. Risks: at night `min_peak` is weak (lamp makes area ~100%);
+dawn relock is 90 s later; first dusk pass with the lamp before any dark
+idle frame (e.g. 14:37) is still in day mode. Day/night presets for
+tunables (user's idea) not built: no evidence yet that tunables need to
+differ; first see night passes with frame-to-frame tracking.
 
 ## Decisions
 

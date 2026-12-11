@@ -1,5 +1,5 @@
 #pragma once
-#define FIRMWARE_VERSION 30
+#define FIRMWARE_VERSION 31
 #define OTA_GITHUB_REPOSITORY "ujagaga/esp32_car_counter"
 #define OTA_GITHUB_BRANCH "main"
 #define OTA_FIRMWARE_DIRECTORY "car_counter"
@@ -65,3 +65,6 @@
 #define DETECT_MIN_MS      2000   // ms a pass must last to count (bikes and people near the camera cross in under 1.5 s, cars 2.6 s or more)
 #define DETECT_EDGE        25     // % of width: entering must start within this of the left edge, leaving within this of the right
 #define DETECT_LIGHT_STEP  80     // % of checked pixels changed since the previous frame that marks the lamp switching (background reset)
+#define DETECT_BRIGHT_HOLD_MS 90000  // a brighter idle picture must last this long before exposure relocks (the lamp stays on ~25-40 s, daylight stays)
+#define DETECT_NIGHT_GRAY  20     // idle mean gray at or under this (lamp off, dusk) means night
+#define DETECT_NIGHT_HOLD_MS 1800000  // night mode lasts this long after the last dark idle frame

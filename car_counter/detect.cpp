@@ -119,6 +119,7 @@ static bool judge(int startX, int minX, int maxX, int peakArea, uint32_t duratio
   int travel = tunables[TRAVEL].value, right = maxX - startX, left = startX - minX;
   reached = right >= left ? maxX : minX;
   result = "not a crossing";
+  if (startX < 0) { reached = 0; return false; }  // night: no moving edge was seen
   if (max(right, left) < travel || right == left) return false;
   if (peakArea < tunables[MIN_PEAK].value) {
     result = "too small (person?)";
@@ -151,8 +152,9 @@ static void detectTask(void *) {
   char exposureLog[100] = "";  // mean gray each second while auto exposure runs
   uint32_t exposureSamples = 0;
   int lockGray = 0;  // mean gray of the checked rows when exposure was locked (or after a lamp switch)
-  int secondGray = 0;  // mean gray at the last once-per-second sample
-  uint32_t secondAt = 0;
+  uint32_t brightSince = 0;  // when the idle picture became clearly brighter than at the lock (0: it is not)
+  uint32_t darkAt = 0;  // last dark idle frame (0: none since boot)
+  bool night = false;
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
     uint16_t width, height;
@@ -202,20 +204,38 @@ static void detectTask(void *) {
     // and pixels that changed since the previous frame.
     int pixelDiff = tunables[PIXEL_DIFF].value;
     uint16_t top = height * tunables[TOP].value / 100;
-    uint32_t changed = 0, sumX = 0, moved = 0, sumGray = 0;
+    uint32_t changed = 0, sumX = 0, moved = 0, sumMovedX = 0, sumGray = 0;
     for (uint16_t y = top; y < height; ++y)
       for (uint16_t x = 0; x < width; ++x) {
         size_t i = (size_t)y * width + x;
         sumGray += gray[i];
         if (abs(gray[i] - background[i]) > pixelDiff) { ++changed; sumX += x; }
-        if (abs(gray[i] - previous[i]) > pixelDiff) ++moved;
+        if (abs(gray[i] - previous[i]) > pixelDiff) { ++moved; sumMovedX += x; }
       }
     memcpy(previous, gray, pixels);
     uint32_t minChanged = (uint32_t)(height - top) * width * tunables[MIN_AREA].value;
     bool motion = changed * 100 >= minChanged;
-    int x = motion ? (int)(sumX * 100 / changed / width) : 0;
     int area = changed * 100 / ((uint32_t)(height - top) * width);
     int meanGray = sumGray / ((uint32_t)(height - top) * width);
+
+    // Night: a dark idle picture (lamp off, dusk) was seen in the last
+    // DETECT_NIGHT_HOLD_MS. Day mode keeps the tracking that works in daylight.
+    if (!active && !motion && meanGray <= DETECT_NIGHT_GRAY) darkAt = millis();
+    bool nowNight = darkAt && millis() - darkAt < DETECT_NIGHT_HOLD_MS;
+    if (nowNight != night) {
+      night = nowNight;
+      LOG_printf("Detect: %s mode (gray %d)", night ? "night" : "day", meanGray);
+    }
+
+    // Position: mean column of pixels changed against the background by day.
+    // At night the lamp, coming on over several frames as a car comes out of
+    // the garage, changes the whole frame against the background and pins
+    // that column mid-frame (2026-12-11 14:37, 16:02 exits missed, 15:29 an
+    // exit counted entering). Then use pixels changed since the previous
+    // frame instead: the car's moving edges; a slow lamp ramp stays under
+    // pixel_diff from frame to frame.
+    bool tracked = night ? motion && moved * 100 >= minChanged : motion;
+    int x = !tracked ? 0 : night ? (int)(sumMovedX * 100 / moved / width) : (int)(sumX * 100 / changed / width);
 
     // The lamp switching on or off changes nearly every pixel in one frame:
     // take the new light as background and keep tracking. Against the old
@@ -229,28 +249,31 @@ static void detectTask(void *) {
       continue;
     }
 
-    // The lamp can also come on over a few frames (under the light step): it
-    // brightens within a second, daylight over minutes. A fast rise only moves
-    // the reference; relocking then blinded detection 5 s as the car passed
-    // (2026-12-10 evening, ~6 exits missed).
-    if (meanGray - secondGray >= 5) lockGray = meanGray;
-    if (millis() - secondAt >= 1000) { secondGray = meanGray; secondAt = millis(); }
-
     // Daylight rising on an exposure locked in the dark overexposes the
     // picture, and the brightening looked like a pass (2026-12-10 07:16, gray
     // 51 at the lock, 175 after). Relock once it is clearly brighter. Only
     // while nothing moves: headlights on a dark night lock start a pass instead.
-    if (!active && !motion && meanGray * 2 >= lockGray * 3 && meanGray >= lockGray + 10) {
+    // The lamp also comes on over a few frames (under the light step); a
+    // relock then blinded detection 5 s as the car passed (2026-12-10 and -11
+    // evenings, v30's 5-levels-a-second rule missed the ramp from gray 5).
+    // The lamp goes off again within a minute, daylight stays: relock only
+    // once the brighter picture has lasted DETECT_BRIGHT_HOLD_MS.
+    bool brighter = !active && !motion && meanGray * 2 >= lockGray * 3 && meanGray >= lockGray + 10;
+    if (!brighter) brightSince = 0;
+    else if (!brightSince) brightSince = millis();
+    else if (millis() - brightSince >= DETECT_BRIGHT_HOLD_MS) {
       LOG_printf("Detect: picture brightened %d -> %d; relock", lockGray, meanGray);
+      brightSince = 0;
       relock = true;
       continue;
     }
 
     if (!active) {
       if (motion) {
-        active = true; startX = lastX = minX = maxX = x; quiet = still = 0; startedAt = millis();
+        active = true; lastX = minX = maxX = x; quiet = still = 0; startedAt = millis();
+        startX = tracked ? x : -1;  // -1: no moving edge yet (night)
         frames = 1; peakArea = area; endArea = 0;
-        LOG_printf("Detect: motion starts at %d%%", x);
+        LOG_printf("Detect: motion starts at %d%%%s", startX, night ? " (night)" : "");
         keep(0); keep(1);
       } else {
         // Follow slow light changes while nothing moves. Changed pixels follow
@@ -267,9 +290,13 @@ static void detectTask(void *) {
     ++frames;
     // A changed picture that stays still (lamp, light) is not a passing car.
     still = motion && moved * 100 < minChanged ? still + 1 : 0;
-    if (motion) {
-      lastX = x; quiet = 0; endArea = 0;
+    if (tracked) {
+      if (startX < 0) startX = minX = maxX = x;
+      lastX = x;
       minX = min(minX, x); maxX = max(maxX, x);
+    }
+    if (motion) {
+      quiet = 0; endArea = 0;
       if (area > peakArea) { peakArea = area; keep(1); }
     } else {
       endArea = max(endArea, area);
