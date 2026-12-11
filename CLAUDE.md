@@ -252,6 +252,21 @@ reaches 1.5x the value at the lock and at least +10, exposure relocks
 (light step) resets that reference instead. Risks: a lamp that ramps on
 over several frames could trigger a relock (5 s blind) as a car arrives;
 a brightening fast enough to raise motion first still makes a pass.
+v29 installed 12-10 08:47. Evening 12-10: ~6 exits missed because the lamp
+came on over a few frames (no light step) from a lamp-off lock (gray 4-8),
+which v29 took as daylight: `picture brightened 5 -> 15; relock`, then 5 s
+blind while the car passed (15:23, 16:15, 16:17, 16:42, 16:58, 18:26;
+relock grays like 129/168 = headlights). Also: the device reported `edge`
+45, an NVS value left from the old pre-v19 `edge` tunable with the same
+name, so 15:19 (a car leaving, tail light on the right) counted entering
+from 28%. 09:37 a car leaving had peak 52% (< `min_peak` 60) and 14:35 a
+car entering stopped at the edge (14% -> 31%, under `travel` 20).
+Settings rev 9 (queued 12-11 ~09:30 UTC): `edge` 25, `min_peak` 50 (bikes
+since 12-07 peaked 19-45%, one at 72% that `min_ms` rejects).
+v30: a rise of the mean gray by 5 or more within about a second (compared
+with the value sampled each second) is the lamp: it only moves the relock
+reference, no relock. Daylight rises slowly (12-11 dawn: about 10 levels per
+6 min) and still relocks.
 
 ## Decisions
 

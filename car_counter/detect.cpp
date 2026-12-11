@@ -151,6 +151,8 @@ static void detectTask(void *) {
   char exposureLog[100] = "";  // mean gray each second while auto exposure runs
   uint32_t exposureSamples = 0;
   int lockGray = 0;  // mean gray of the checked rows when exposure was locked (or after a lamp switch)
+  int secondGray = 0;  // mean gray at the last once-per-second sample
+  uint32_t secondAt = 0;
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(50));
     uint16_t width, height;
@@ -226,6 +228,13 @@ static void detectTask(void *) {
       LOG_printf("Detect: light changed (%d%% of pixels); background reset", movedArea);
       continue;
     }
+
+    // The lamp can also come on over a few frames (under the light step): it
+    // brightens within a second, daylight over minutes. A fast rise only moves
+    // the reference; relocking then blinded detection 5 s as the car passed
+    // (2026-12-10 evening, ~6 exits missed).
+    if (meanGray - secondGray >= 5) lockGray = meanGray;
+    if (millis() - secondAt >= 1000) { secondGray = meanGray; secondAt = millis(); }
 
     // Daylight rising on an exposure locked in the dark overexposes the
     // picture, and the brightening looked like a pass (2026-12-10 07:16, gray
